@@ -449,8 +449,8 @@ function Library:CreateWindow(opts)
 			GroupTransparency = 1, LayoutOrder = nextOrder(notifyHolder),
 		}, notifyHolder)
 		corner(card, 6)
-		new("UIStroke", { Color = Color3.fromRGB(55, 55, 55) }, card)
-		new("UIPadding", { PaddingLeft = UDim.new(0, 16), PaddingRight = UDim.new(0, 10), PaddingTop = UDim.new(0, 8), PaddingBottom = UDim.new(0, 10) }, card)
+		new("UIStroke", { Color = col, Transparency = 0.5, Thickness = 1.5 }, card)
+		new("UIPadding", { PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 10), PaddingTop = UDim.new(0, 8), PaddingBottom = UDim.new(0, 10) }, card)
 		new("UIListLayout", { Padding = UDim.new(0, 2), SortOrder = Enum.SortOrder.LayoutOrder }, card)
 		new("TextLabel", {
 			Size = UDim2.new(1, 0, 0, 18), BackgroundTransparency = 1, Text = o.Title or TITLE, TextColor3 = col,
@@ -463,8 +463,6 @@ function Library:CreateWindow(opts)
 		}, card)
 		local barHolder = new("Frame", { Size = UDim2.new(1, 0, 0, 2), BackgroundTransparency = 1, LayoutOrder = 3 }, card)
 		local bar = new("Frame", { Size = UDim2.new(1, 0, 1, 0), Position = UDim2.fromOffset(0, 6), BackgroundColor3 = col, BorderSizePixel = 0 }, barHolder)
-		-- vạch màu bên trái
-		new("Frame", { Size = UDim2.new(0, 4, 1, 0), Position = UDim2.fromOffset(-16, 0), BackgroundColor3 = col, BorderSizePixel = 0, ZIndex = 2 }, card)
 
 		tw(card, 0.25, { GroupTransparency = 0 })
 		tw(bar, dur, { Size = UDim2.new(0, 0, 1, 0) }, Enum.EasingStyle.Linear)
@@ -694,14 +692,24 @@ function Library:CreateWindow(opts)
 				local label = mkLabel(row, text, 1, 10)
 				label.Size = UDim2.new(1, -64, 1, 0)
 				reg(label, "TextColor3", function(t) return State[key] and t.Text or t.Dim end)
-				local track = new("Frame", { Size = UDim2.fromOffset(38, 20), Position = UDim2.new(1, -48, 0.5, -10), BorderSizePixel = 0 }, row)
+				local track = new("Frame", { Size = UDim2.fromOffset(24, 24), Position = UDim2.new(1, -33, 0.5, -12), BorderSizePixel = 0 }, row)
 				reg(track, "BackgroundColor3", function(t) return State[key] and t.Accent or t.Field end)
-				corner(track, 10)
-				local knob = new("Frame", {
-					Size = UDim2.fromOffset(14, 14), BackgroundColor3 = WHITE, BorderSizePixel = 0,
-					Position = State[key] and UDim2.fromOffset(21, 3) or UDim2.fromOffset(3, 3),
+				corner(track, 4)
+				local mark = new("Frame", {
+					Size = UDim2.fromOffset(24, 24), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
+					BackgroundTransparency = 1, Visible = State[key],
 				}, track)
-				corner(knob, 7)
+				local markScale = new("UIScale", { Scale = State[key] and 1 or 0.3 }, mark)
+				local short = new("Frame", {
+					Size = UDim2.fromOffset(3, 7), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(7.5, 14.5),
+					Rotation = -42, BackgroundColor3 = Color3.new(0, 0, 0), BorderSizePixel = 0,
+				}, mark)
+				corner(short, 2)
+				local long = new("Frame", {
+					Size = UDim2.fromOffset(3, 14), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(14.5, 12),
+					Rotation = 43, BackgroundColor3 = Color3.new(0, 0, 0), BorderSizePixel = 0,
+				}, mark)
+				corner(long, 2)
 
 				local obj = {}
 				function obj:Set(v, silent)
@@ -709,7 +717,14 @@ function Library:CreateWindow(opts)
 					local on = State[key]
 					tw(label, 0.18, { TextColor3 = on and T.Text or T.Dim })
 					tw(track, 0.18, { BackgroundColor3 = on and T.Accent or T.Field })
-					tw(knob, 0.22, { Position = on and UDim2.fromOffset(21, 3) or UDim2.fromOffset(3, 3) }, Enum.EasingStyle.Back)
+					if on then
+						mark.Visible = true
+						markScale.Scale = 0.3
+						tw(markScale, 0.28, { Scale = 1 }, Enum.EasingStyle.Back)
+					else
+						tw(markScale, 0.15, { Scale = 0.3 })
+						task.delay(0.15, function() if not State[key] then mark.Visible = false end end)
+					end
 					if not silent and cb then task.spawn(cb, on) end
 				end
 				function obj:Get() return State[key] end
