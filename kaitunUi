@@ -1,18 +1,3 @@
---[[
-  RoxyzLib - thu vien UI cho Roblox executor
-  ------------------------------------------------------------------
-  local Lib = loadstring(readfile("roxyz_lib.lua"))()     -- hoac loadstring(game:HttpGet(link))()
-
-  Lib:Loader(opt)        -> loader mini   (:Set(percent, text) :Finish() :Fail(text))
-  Lib:StatusCard(opt)    -> the trang thai (:SetStatus :SetRight :SetProgress :SetInfo :SetSub :SetVisible)
-  Lib:CreateWindow(opt)  -> menu co Tab + profile Roblox (avatar, ten) o goc duoi ben trai
-  Lib:Notify({Content = "...", Time = 2})
-  Lib.Legacy(win, opt)   -> bao cu API cu (win:Tab(n) / t:Toggle(n, def, cb)) + OrionLib
-
-  Tab co: Section, Label, Paragraph, Button, Toggle, Slider, Dropdown, Textbox, Keybind
-  Doi mau / anh truoc khi tao UI:  Lib.Theme.Accent = Color3...   Lib.Assets.Logo = "link .png"
-]]
-
 local Players = game:GetService("Players")
 local UIS = game:GetService("UserInputService")
 local TweenService = game:GetService("TweenService")
@@ -592,11 +577,11 @@ function Lib:AccountWindow(opt)
     opt = opt or {}
     local win, listeners, stats = {}, {}, {}
     local W = (opt.Size and opt.Size.X) or 320
-    local MAXH = (opt.Size and opt.Size.Y) or 330
+    local MAXH = (opt.Size and opt.Size.Y) or 420
     local gui = screen(opt.GuiName or "RoxyzAccount", 999)
     gui.Enabled = false
     win.Gui = gui
-    local main = new("Frame", {Size = UDim2.fromOffset(W, 200), AnchorPoint = Vector2.new(0.5, 0.5),
+    local main = new("Frame", {Size = UDim2.fromOffset(W, 200), AnchorPoint = Vector2.new(0.5, 0.5), Rotation = opt.Rotation or -5, -- nghieng (do), doi so nay hoac truyen Rotation = 0 de thang
         Position = UDim2.fromScale(0.5, 0.5), BackgroundColor3 = T.Bg}, gui)
     corner(main, 12)
     stroke(main)
