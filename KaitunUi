@@ -1,856 +1,1246 @@
 --[[
-	ROXYZ HUB - Kaitun (STANDALONE)
-	Mot file duy nhat: da gop san thu vien UI, khong can readfile RoxyzLib.lua.
-	Gom: Loader + StatusCard (the trang thai) + AccountWindow (profile + thong so).
-	Chi hien thi UI voi so lieu gia lap, khong co logic farm.
-	Anh can executor co writefile + getcustomasset (khong co thi UI van chay, chi mat anh).
+  RoxyzLib - thu vien UI Sakura Night cho Roblox executor (co animation)
+  ------------------------------------------------------------------
+  local Lib = loadstring(readfile("RoxyzHubKaitun/RoxyzLib.lua"))()
+  -- hoac: loadstring(game:HttpGet("link raw"))()
+
+  DOI MAU / ANH (lam truoc khi tao UI):
+    Lib.Theme.Accent = Color3...        Lib.Assets.Logo = "link .png"
+
+  LOADER      local l = Lib:Loader({Title, Sub, Hint})
+              l:Set(percent, text)   l:Finish()   l:Fail(text)
+
+  STATUS      local s = Lib:StatusCard({Title, Sub, Info, Position, Anchor, Drag, Model, ModelSize})
+              s:SetStatus(text, color)  s:SetRight(text)  s:SetProgress(0..1)  s:SetInfo(text)
+              s:SetSub(text)  s:SetVisible(bool)  s:Destroy()
+
+  NOTIFY      Lib:Notify({Content = "...", Time = 3, Type = "info|success|warn|error|level"})
+
+  ACCOUNT     local w = Lib:AccountWindow({Name, Subtitle, Tagline, Stats, Size, Scale, ToggleKey})
+  (Kaitun)    w:Section(text)   w:Stat(name, value, wide)   w:Set(name, value)
+              w:Bar(name, 0..1, color)  -> b:Set(0..1, text, color)
+              w:Button(name, cb)        -> b:SetText(text)
+              w:LogBox(lines)   w:Log(text, color)
+              w:Event(kind, text, time)   w:Flash(color)   w:Burst(n)
+              w:SetState(text, color)   w:SetTagline(text)   w:Minimize(bool)
+              w:Toggle(bool)   w:OnToggle(fn)   w:Destroy()
+
+  WINDOW      local w = Lib:CreateWindow({Name, Subtitle, Size, Folder, Config, ToggleKey, Profile})
+  (co tab)    local tab = w:Tab("Main")
+              tab:Section / Label / Paragraph / Button / Toggle / Slider / Dropdown / Textbox / Keybind
+              w:Set(flag, v)  w:Get(flag)  w:SaveConfig()  w:LoadConfig()  w:Toggle()  w:Destroy()
+
+  LEGACY      local legacy, orion = Lib.Legacy(win, {AutoOn = {...}})   -- API cu: t:Toggle(n, def, cb)
 ]]
 
-local Lib = (function()
-	local Players = game:GetService("Players")
-	local UIS = game:GetService("UserInputService")
-	local TweenService = game:GetService("TweenService")
-	local LP = Players.LocalPlayer
+local Players = game:GetService("Players")
+local UIS = game:GetService("UserInputService")
+local TweenService = game:GetService("TweenService")
+local HttpService = game:GetService("HttpService")
+local LP = Players.LocalPlayer
 
-	local Lib = {
-		Theme = { -- Sakura Night
-			Accent = Color3.fromRGB(255, 125, 185),
-			Accent2 = Color3.fromRGB(128, 178, 255),
-			Accent3 = Color3.fromRGB(186, 140, 255),
-			Gold = Color3.fromRGB(255, 218, 128),
-			Bg = Color3.fromRGB(22, 16, 42),
-			Row = Color3.fromRGB(44, 34, 78),
-			Text = Color3.fromRGB(248, 244, 255),
-			Dim = Color3.fromRGB(170, 156, 212),
-			Red = Color3.fromRGB(255, 96, 122),
-		},
-		Assets = {
-			Logo = "https://i.ibb.co/zHXsbhkM/1000028857.png",
-			Background = "https://4kwallpapers.com/images/walls/thumbs_2t/19156.jpg",
-			Model = "https://i.ibb.co/2YsnsxNc/1000028855.png",
-		},
-	}
-	local T = Lib.Theme
+local Lib = {
+    Theme = { -- Sakura Night
+        Accent = Color3.fromRGB(255, 125, 185),  -- sakura
+        Accent2 = Color3.fromRGB(128, 178, 255), -- sky
+        Accent3 = Color3.fromRGB(186, 140, 255), -- lilac
+        Gold = Color3.fromRGB(255, 218, 128),
+        Bg = Color3.fromRGB(22, 16, 42),
+        Row = Color3.fromRGB(44, 34, 78),
+        Text = Color3.fromRGB(248, 244, 255),
+        Dim = Color3.fromRGB(170, 156, 212),
+        Red = Color3.fromRGB(255, 96, 122),
+        Green = Color3.fromRGB(120, 230, 160),
+    },
+    Assets = {
+        Logo = "https://i.ibb.co/zHXsbhkM/1000028857.png",
+        Background = "https://4kwallpapers.com/images/walls/thumbs_2t/19156.jpg",
+        Model = "https://i.ibb.co/2YsnsxNc/1000028855.png", -- anh model nam duoi status
+    },
+}
+local T = Lib.Theme
 
-	-- ==================== HELPERS ====================
-	local FontMap = {}
-	do
-		local function mk(family, weight, fb)
-			local ok, f = pcall(function()
-				return Font.new("rbxasset://fonts/families/" .. family .. ".json", weight, Enum.FontStyle.Normal)
-			end)
-			return (ok and f) or Font.fromEnum(fb)
-		end
-		FontMap[Enum.Font.GothamBlack] = mk("FredokaOne", Enum.FontWeight.Regular, Enum.Font.FredokaOne)
-		FontMap[Enum.Font.GothamBold] = mk("Nunito", Enum.FontWeight.ExtraBold, Enum.Font.GothamBold)
-		FontMap[Enum.Font.GothamMedium] = mk("Nunito", Enum.FontWeight.Bold, Enum.Font.GothamMedium)
-		FontMap[Enum.Font.Gotham] = mk("Nunito", Enum.FontWeight.SemiBold, Enum.Font.Gotham)
-	end
-	local function new(class, props, parent)
-		local o = Instance.new(class)
-		if o:IsA("GuiObject") then o.BorderSizePixel = 0 end
-		for k, v in pairs(props or {}) do
-			if k == "Font" and FontMap[v] then o.FontFace = FontMap[v] else o[k] = v end
-		end
-		o.Parent = parent
-		return o
-	end
-	local function corner(o, r)
-		return new("UICorner", {CornerRadius = UDim.new(0, r or 8)}, o)
-	end
-	local function stroke(o)
-		local st = new("UIStroke", {Color = Color3.new(1, 1, 1), Thickness = 2, Transparency = 0.15,
-			ApplyStrokeMode = Enum.ApplyStrokeMode.Border}, o)
-		local g = new("UIGradient", {Color = ColorSequence.new({
-			ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 105, 170)),
-			ColorSequenceKeypoint.new(0.35, Color3.fromRGB(255, 190, 220)),
-			ColorSequenceKeypoint.new(0.7, Color3.fromRGB(255, 125, 185)),
-			ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 105, 170))})}, st)
-		TweenService:Create(g, TweenInfo.new(7, Enum.EasingStyle.Linear, Enum.EasingDirection.In, -1),
-			{Rotation = 360}):Play()
-		return st
-	end
-	local function glow(o, transparency)
-		return new("ImageLabel", {Name = "Glow", AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.new(1, 46, 1, 46), BackgroundTransparency = 1,
-			Image = "rbxassetid://1316045217", ImageColor3 = T.Accent, ImageTransparency = transparency or 0.5,
-			ScaleType = Enum.ScaleType.Slice, SliceCenter = Rect.new(10, 10, 118, 118), ZIndex = 0}, o)
-	end
-	local function label(parent, str, size, pos, extra)
-		local props = {Text = str, Size = size, Position = pos or UDim2.new(), BackgroundTransparency = 1,
-			TextColor3 = T.Text, Font = Enum.Font.GothamMedium, TextSize = 12,
-			TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd}
-		for k, v in pairs(extra or {}) do props[k] = v end
-		return new("TextLabel", props, parent)
-	end
-	local function scrollList(parent, props)
-		local p = {BackgroundTransparency = 1, ScrollBarThickness = 2, CanvasSize = UDim2.new(),
-			AutomaticCanvasSize = Enum.AutomaticSize.Y}
-		for k, v in pairs(props or {}) do p[k] = v end
-		local s = new("ScrollingFrame", p, parent)
-		new("UIListLayout", {Padding = UDim.new(0, 4), SortOrder = Enum.SortOrder.LayoutOrder}, s)
-		return s
-	end
-	local function isPress(i)
-		return i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch
-	end
-	local function drag(handle, target)
-		local start, origin, active
-		handle.InputBegan:Connect(function(i)
-			if isPress(i) then active, start, origin = i, i.Position, target.Position end
-		end)
-		local c1 = UIS.InputChanged:Connect(function(i)
-			if active and (i.UserInputType == Enum.UserInputType.MouseMovement or i == active) then
-				local d = i.Position - start
-				target.Position = UDim2.new(origin.X.Scale, origin.X.Offset + d.X, origin.Y.Scale, origin.Y.Offset + d.Y)
-			end
-		end)
-		local c2 = UIS.InputEnded:Connect(function(i)
-			if active and (i == active or i.UserInputType == Enum.UserInputType.MouseButton1) then active = nil end
-		end)
-		handle.Destroying:Connect(function() c1:Disconnect() c2:Disconnect() end)
-	end
-	local function fit(obj, w, h, max)
-		local v = workspace.CurrentCamera.ViewportSize
-		new("UIScale", {Scale = math.min(max or 1, v.X / (w + 30), v.Y / (h + 60))}, obj)
-	end
-
-	local GuiRoot
-	local function guiRoot()
-		if GuiRoot then return GuiRoot end
-		if gethui then
-			local ok, g = pcall(gethui)
-			if ok and g then GuiRoot = g return g end
-		end
-		local ok, cg = pcall(function() return game:GetService("CoreGui") end)
-		if ok and cg then
-			local test = Instance.new("ScreenGui")
-			local can = pcall(function() test.Parent = cg end)
-			test:Destroy()
-			if can then GuiRoot = cg return cg end
-		end
-		GuiRoot = LP:WaitForChild("PlayerGui")
-		return GuiRoot
-	end
-	local function screen(name, order)
-		local root = guiRoot()
-		local old = root:FindFirstChild(name)
-		if old then old:Destroy() end
-		return new("ScreenGui", {Name = name, ResetOnSpawn = false, DisplayOrder = order,
-			ZIndexBehavior = Enum.ZIndexBehavior.Sibling}, root)
-	end
-
-	-- ==================== TAI ANH ====================
-	local function isImage(d)
-		return type(d) == "string" and #d > 100 and (d:sub(1, 4) == "\137PNG" or d:sub(1, 2) == "\255\216"
-			or d:sub(1, 4) == "GIF8")
-	end
-	local assetCache = {}
-	local function fetch(url)
-		if not url or url == "" then return nil end
-		if assetCache[url] then return assetCache[url] end
-		local getAsset = getcustomasset or getsynasset
-		if not (getAsset and writefile and isfile and readfile) then return nil end
-		local ext = (url:match("%.(%w+)[^%.]*$") or "png"):lower()
-		if ext ~= "png" and ext ~= "jpg" and ext ~= "jpeg" then ext = "png" end
-		local file = "roxyzlib_" .. url:gsub("%W", ""):sub(-28) .. "." .. ext
-		local ok, err = pcall(function()
-			if not isfile(file) or not isImage(readfile(file)) then
-				local data = game:HttpGet(url)
-				assert(isImage(data), "khong phai anh (host tra ve trang loi?)")
-				writefile(file, data)
-			end
-			assetCache[url] = getAsset(file)
-		end)
-		if not ok then warn("[Roxyz] Image error: " .. tostring(err)) end
-		return assetCache[url]
-	end
-	function Lib:Preload()
-		fetch(Lib.Assets.Logo)
-		fetch(Lib.Assets.Background)
-		fetch(Lib.Assets.Model)
-	end
-
-	local function image(url, props, parent, radius, fallback)
-		props.BackgroundTransparency = 1
-		local img = new("ImageLabel", props, parent)
-		corner(img, radius or 10)
-		local asset = fetch(url)
-		img.Image = asset or ""
-		if not asset and fallback then
-			label(img, fallback, UDim2.fromScale(1, 1), nil, {Font = Enum.Font.GothamBlack, TextScaled = true,
-				TextXAlignment = Enum.TextXAlignment.Center, TextColor3 = T.Accent})
-		end
-		return img
-	end
-	local function background(parent, transparency)
-		return image(Lib.Assets.Background, {Size = UDim2.fromScale(1, 1), ZIndex = 0,
-			ScaleType = Enum.ScaleType.Crop, ImageTransparency = transparency}, parent, 12)
-	end
-	local function logo(parent, size, pos)
-		return image(Lib.Assets.Logo, {Size = UDim2.fromOffset(size, size), Position = pos,
-			ScaleType = Enum.ScaleType.Fit}, parent, 10, "R")
-	end
-
-	local function petals(parent, maxCount)
-		maxCount = maxCount or 10
-		local fx = new("Frame", {Name = "FX", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1,
-			ClipsDescendants = true, ZIndex = 1}, parent)
-		for _, d in ipairs({{0.82, 0.12, 8, 0}, {0.93, 0.3, 5, 0.5}, {0.68, 0.06, 5, 1}}) do
-			local s = new("Frame", {AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(d[1], d[2]),
-				Size = UDim2.fromOffset(d[3], d[3]), Rotation = 45, BackgroundColor3 = T.Gold,
-				BackgroundTransparency = 0.15, ZIndex = 1}, fx)
-			TweenService:Create(s, TweenInfo.new(1.2 + math.random() * 0.8, Enum.EasingStyle.Sine,
-				Enum.EasingDirection.InOut, -1, true, d[4]),
-				{BackgroundTransparency = 0.95, Size = UDim2.fromOffset(d[3] * 0.35, d[3] * 0.35)}):Play()
-		end
-		local gui = parent:FindFirstAncestorOfClass("ScreenGui")
-		local count = 0
-		task.spawn(function()
-			while fx:IsDescendantOf(game) do
-				if (not gui or gui.Enabled) and parent.Visible ~= false and count < maxCount then
-					count += 1
-					local w = math.random(7, 12)
-					local x = math.random()
-					local p = new("Frame", {Size = UDim2.fromOffset(w, math.floor(w * 0.68)),
-						Position = UDim2.new(x, 0, 0, -14),
-						BackgroundColor3 = math.random() < 0.55 and T.Accent or Color3.fromRGB(255, 196, 224),
-						BackgroundTransparency = 0.2 + math.random() * 0.3, Rotation = math.random(0, 360),
-						ZIndex = 1}, fx)
-					corner(p, 99)
-					local tw = TweenService:Create(p, TweenInfo.new(6 + math.random() * 5, Enum.EasingStyle.Sine,
-						Enum.EasingDirection.InOut), {
-						Position = UDim2.new(math.clamp(x + (math.random() - 0.5) * 0.4, 0, 1), 0, 1, 14),
-						Rotation = p.Rotation + math.random(180, 540), BackgroundTransparency = 0.9})
-					tw.Completed:Connect(function() count -= 1 p:Destroy() end)
-					tw:Play()
-				end
-				task.wait(0.5 + math.random() * 0.8)
-			end
-		end)
-		return fx
-	end
-
-	-- ==================== NOTIFY ====================
-	local notifyGui, notifyHolder
-	local KINDS = {
-		info = {T.Accent, "i"},
-		success = {Color3.fromRGB(120, 230, 160), "+"},
-		warn = {T.Gold, "!"},
-		error = {T.Red, "x"},
-		level = {T.Gold, "*"},
-	}
-	-- Lib:Notify({Content = "...", Time = 3, Type = "info|success|warn|error|level"})
-	function Lib:Notify(o)
-		o = o or {}
-		if not notifyGui or not notifyGui.Parent then
-			notifyGui = screen("RoxyzNotify", 1000)
-			notifyHolder = new("Frame", {Size = UDim2.new(0, 250, 1, -20), Position = UDim2.new(1, -260, 0, 10),
-				BackgroundTransparency = 1}, notifyGui)
-			new("UIListLayout", {Padding = UDim.new(0, 6), VerticalAlignment = Enum.VerticalAlignment.Bottom,
-				SortOrder = Enum.SortOrder.LayoutOrder}, notifyHolder)
-		end
-		local k = KINDS[o.Type or "info"] or KINDS.info
-		local dur = o.Time or 3
-		local slot = new("Frame", {Size = UDim2.new(1, 0, 0, 36), BackgroundTransparency = 1}, notifyHolder)
-		local card = new("Frame", {Size = UDim2.fromScale(1, 1), Position = UDim2.new(1.3, 0, 0, 0),
-			BackgroundColor3 = T.Bg, BackgroundTransparency = 0.05}, slot)
-		corner(card, 12)
-		new("UIStroke", {Color = k[1], Thickness = 1.5, ApplyStrokeMode = Enum.ApplyStrokeMode.Border}, card)
-		local badge = new("TextLabel", {Size = UDim2.fromOffset(22, 22), Position = UDim2.fromOffset(8, 7),
-			BackgroundColor3 = k[1], Text = k[2], TextColor3 = T.Bg, Font = Enum.Font.GothamBlack, TextSize = 14}, card)
-		corner(badge, 11)
-		label(card, tostring(o.Content or ""), UDim2.new(1, -44, 1, -4), UDim2.fromOffset(38, 0), {RichText = true})
-		local bar = new("Frame", {Size = UDim2.new(1, -20, 0, 2), Position = UDim2.new(0, 10, 1, -4),
-			BackgroundColor3 = k[1], BackgroundTransparency = 0.2}, card)
-		corner(bar, 1)
-		TweenService:Create(card, TweenInfo.new(0.4, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
-			{Position = UDim2.new()}):Play()
-		TweenService:Create(badge, TweenInfo.new(0.5, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, 2, true),
-			{Size = UDim2.fromOffset(18, 18), Position = UDim2.fromOffset(10, 9)}):Play()
-		TweenService:Create(bar, TweenInfo.new(dur, Enum.EasingStyle.Linear), {Size = UDim2.new(0, 0, 0, 2)}):Play()
-		task.delay(dur, function()
-			TweenService:Create(card, TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.In),
-				{Position = UDim2.new(1.3, 0, 0, 0)}):Play()
-			task.wait(0.32)
-			slot:Destroy()
-		end)
-	end
-
-	-- ==================== THE MINI (Loader + StatusCard) ====================
-	local function buildCard(gui, opt)
-		local card = new("Frame", {Size = UDim2.fromOffset(300, 120), AnchorPoint = opt.Anchor or Vector2.new(0, 0),
-			Position = opt.Position or UDim2.fromOffset(10, 64), BackgroundColor3 = T.Bg, Active = true}, gui)
-		fit(card, 300, 120)
-		corner(card, 16)
-		stroke(card)
-		glow(card)
-		background(card, 0.55)
-		petals(card, 8)
-		if opt.Model then
-			local ms = opt.ModelSize or Vector2.new(175, 240)
-			image(Lib.Assets.Model, {Size = UDim2.fromOffset(ms.X, ms.Y), AnchorPoint = Vector2.new(1, 1),
-				Position = UDim2.new(1, -4, 1, 0), ScaleType = Enum.ScaleType.Fit}, card, 0)
-		end
-		logo(card, 44, UDim2.fromOffset(12, 12))
-		label(card, opt.Title or "ROXYZ HUB", UDim2.new(1, -76, 0, 24), UDim2.fromOffset(66, 12),
-			{Font = Enum.Font.GothamBlack, TextSize = 20})
-		local sub = label(card, opt.Sub or "", UDim2.new(1, -76, 0, 14), UDim2.fromOffset(66, 38),
-			{TextColor3 = T.Dim, TextSize = 11})
-		local status = label(card, "...", UDim2.new(1, -90, 0, 16), UDim2.fromOffset(12, 66),
-			{TextSize = 11, RichText = true})
-		local right = label(card, "", UDim2.fromOffset(70, 16), UDim2.new(1, -82, 0, 66),
-			{TextColor3 = T.Accent, Font = Enum.Font.GothamBlack, TextSize = 12,
-			 TextXAlignment = Enum.TextXAlignment.Right})
-		local track = new("Frame", {Size = UDim2.new(1, -24, 0, 6), Position = UDim2.fromOffset(12, 88),
-			BackgroundColor3 = T.Row}, card)
-		corner(track, 3)
-		local fill = new("Frame", {Size = UDim2.fromScale(0, 1), BackgroundColor3 = T.Accent}, track)
-		corner(fill, 3)
-		local info = label(card, opt.Info or "", UDim2.new(1, -24, 0, 14), UDim2.fromOffset(12, 100),
-			{TextColor3 = T.Dim, TextSize = 10, RichText = true})
-		if opt.Drag ~= false then drag(card, card) end
-
-		local c = {Frame = card, Gui = gui}
-		function c:SetSub(s) sub.Text = tostring(s) end
-		function c:SetStatus(s, color) status.Text = tostring(s) status.TextColor3 = color or T.Text end
-		function c:SetRight(s) right.Text = tostring(s) end
-		function c:SetInfo(s) info.Text = tostring(s) end
-		function c:SetProgress(p)
-			TweenService:Create(fill, TweenInfo.new(0.3), {Size = UDim2.fromScale(math.clamp(p, 0, 1), 1)}):Play()
-		end
-		function c:SetVisible(v) card.Visible = v end
-		function c:Destroy() gui:Destroy() end
-		return c
-	end
-
-	function Lib:Loader(opt)
-		opt = opt or {}
-		local gui = screen("RoxyzLoading", 10000)
-		gui.IgnoreGuiInset = true
-		local wait = label(gui, "ROXYZ HUB  •  Installing images...", UDim2.new(1, 0, 0, 24),
-			UDim2.new(0, 0, 0.5, -12), {TextXAlignment = Enum.TextXAlignment.Center, TextSize = 13})
-		task.wait()
-		Lib:Preload()
-		wait:Destroy()
-		local card = buildCard(gui, {Title = opt.Title, Sub = opt.Sub or "Loading",
-			Anchor = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Drag = false,
-			Info = opt.Hint or "RightCtrl hoac nut logo de bat / tat UI"})
-		card:SetStatus("Initializing...")
-		card:SetRight("0%")
-		local started = os.clock()
-		local l = {Card = card, Gui = gui}
-		function l:Set(p, msg)
-			if msg then card:SetStatus(msg) end
-			card:SetRight(math.floor(p) .. "%")
-			card:SetProgress(p / 100)
-		end
-		function l:Finish()
-			l:Set(100, "Ready!")
-			task.delay(math.max(0.6, 2.5 - (os.clock() - started)), function() gui:Destroy() end)
-		end
-		function l:Fail(msg)
-			card:SetStatus(msg, T.Red)
-			task.delay(4, function() gui:Destroy() end)
-		end
-		return l
-	end
-
-	function Lib:StatusCard(opt)
-		opt = opt or {}
-		local gui = screen(opt.GuiName or "RoxyzStatus", 997)
-		return buildCard(gui, {Title = opt.Title, Sub = opt.Sub or "Status",
-			Position = opt.Position, Anchor = opt.Anchor, Info = opt.Info, Drag = opt.Drag,
-			Model = opt.Model ~= false, ModelSize = opt.ModelSize})
-	end
-
-	-- ==================== ACCOUNT WINDOW ====================
-	function Lib:AccountWindow(opt)
-		opt = opt or {}
-		local win, listeners, stats = {}, {}, {}
-		local W, H = 480, 260
-		if opt.Size and opt.Size.X >= opt.Size.Y then W, H = opt.Size.X, opt.Size.Y end
-		local gui = screen(opt.GuiName or "RoxyzAccount", 999)
-		gui.Enabled = false
-		win.Gui = gui
-		local main = new("Frame", {Size = UDim2.fromOffset(W, H), AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.fromScale(0.5, 0.5), BackgroundColor3 = T.Bg}, gui)
-		corner(main, 18)
-		stroke(main)
-		fit(main, W, H, opt.Scale or 0.9)
-		local mainGlow = glow(main)
-		background(main, 0.6)
-		petals(main, 12)
-
-		logo(main, 26, UDim2.fromOffset(12, 5))
-		local title = (opt.Name or "ROXYZ HUB") .. (opt.Subtitle and ("  |  " .. opt.Subtitle) or "")
-		local header = label(main, title, UDim2.new(1, -90, 0, 36), UDim2.fromOffset(46, 0),
-			{Font = Enum.Font.GothamBlack, TextSize = 16, Active = true})
-		drag(header, main)
-
-		local function setOpen(v)
-			gui.Enabled = v
-			for _, fn in ipairs(listeners) do task.spawn(fn, v) end
-		end
-		function win:Toggle(v)
-			if v == nil then v = not gui.Enabled end
-			setOpen(v)
-		end
-		function win:OnToggle(fn) table.insert(listeners, fn) end
-
-		-- hao quang chop mau khi co su kien
-		function win:Flash(color)
-			mainGlow.ImageColor3 = color or T.Gold
-			mainGlow.ImageTransparency = 0.05
-			TweenService:Create(mainGlow, TweenInfo.new(1.3, Enum.EasingStyle.Quad),
-				{ImageTransparency = 0.5, ImageColor3 = T.Accent}):Play()
-		end
-		-- no hoa / sao bay toa ra tu giua cua so
-		function win:Burst(n)
-			for _ = 1, n or 26 do
-				local w = math.random(6, 12)
-				local gold = math.random() < 0.4
-				local p = new("Frame", {AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
-					Size = UDim2.fromOffset(w, gold and w or math.floor(w * 0.7)), Rotation = math.random(0, 360),
-					BackgroundColor3 = gold and T.Gold or T.Accent, BackgroundTransparency = 0.1, ZIndex = 6}, main)
-				corner(p, gold and 2 or 99)
-				local ang, dist = math.random() * math.pi * 2, 90 + math.random() * 170
-				local tw = TweenService:Create(p, TweenInfo.new(0.9 + math.random() * 0.7, Enum.EasingStyle.Quad,
-					Enum.EasingDirection.Out), {
-					Position = UDim2.new(0.5, math.cos(ang) * dist * 1.4, 0.5, math.sin(ang) * dist),
-					Rotation = p.Rotation + math.random(-360, 360), BackgroundTransparency = 1})
-				tw.Completed:Connect(function() p:Destroy() end)
-				tw:Play()
-			end
-		end
-		-- thong bao + hieu ung cung luc: kind = info|success|warn|error|level
-		local FLASH = {info = T.Accent, success = Color3.fromRGB(120, 230, 160), warn = T.Gold,
-			error = T.Red, level = T.Gold}
-		function win:Event(kind, text, time)
-			Lib:Notify({Content = text, Type = kind, Time = time or 3})
-			win:Flash(FLASH[kind] or T.Accent)
-			win:Log(text, FLASH[kind])
-			if kind == "level" or kind == "success" then win:Burst(kind == "level" and 34 or 16) end
-		end
-		-- the trang thai o header (cham nhap nhay + chu)
-		local pill = new("Frame", {Size = UDim2.fromOffset(92, 18), Position = UDim2.new(1, -166, 0, 9),
-			BackgroundColor3 = T.Row, BackgroundTransparency = 0.2}, main)
-		corner(pill, 9)
-		local dot = new("Frame", {Size = UDim2.fromOffset(8, 8), Position = UDim2.fromOffset(8, 5),
-			BackgroundColor3 = Color3.fromRGB(120, 230, 160)}, pill)
-		corner(dot, 4)
-		TweenService:Create(dot, TweenInfo.new(0.9, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true),
-			{BackgroundTransparency = 0.75}):Play()
-		local pillText = label(pill, "Running", UDim2.new(1, -22, 1, 0), UDim2.fromOffset(21, 0),
-			{TextSize = 10, Font = Enum.Font.GothamBold})
-		function win:SetState(text, color)
-			pillText.Text = tostring(text)
-			dot.BackgroundColor3 = color or Color3.fromRGB(120, 230, 160)
-		end
-		local closeBtn = new("TextButton", {Size = UDim2.fromOffset(26, 26), Position = UDim2.new(1, -34, 0, 5),
-			BackgroundColor3 = T.Row, Text = "X", TextColor3 = T.Text, Font = Enum.Font.GothamBold, TextSize = 12}, main)
-		corner(closeBtn, 13)
-		closeBtn.Activated:Connect(function() setOpen(false) end)
-
-		local modelImg
-		if Lib.Assets.Model and Lib.Assets.Model ~= "" then
-			modelImg = image(Lib.Assets.Model, {Size = UDim2.fromOffset(150, 205), AnchorPoint = Vector2.new(1, 1),
-				Position = UDim2.new(1, -4, 1, -2), ScaleType = Enum.ScaleType.Fit, ImageTransparency = 0.2}, main, 0)
-		end
-
-		-- cot trai: profile
-		local pf = new("Frame", {Size = UDim2.new(0, 150, 1, -50), Position = UDim2.fromOffset(10, 42),
-			BackgroundColor3 = T.Row, BackgroundTransparency = 0.18}, main)
-		corner(pf, 14)
-		new("UIStroke", {Color = T.Accent, Thickness = 1.5, Transparency = 0.5,
-			ApplyStrokeMode = Enum.ApplyStrokeMode.Border}, pf)
-		local av = new("ImageLabel", {AnchorPoint = Vector2.new(0.5, 0), Size = UDim2.fromOffset(72, 72),
-			Position = UDim2.new(0.5, 0, 0, 14), BackgroundColor3 = T.Bg,
-			Image = string.format("rbxthumb://type=AvatarHeadShot&id=%d&w=150&h=150", LP.UserId)}, pf)
-		corner(av, 36)
-		new("UIStroke", {Color = T.Accent, Thickness = 3, ApplyStrokeMode = Enum.ApplyStrokeMode.Border}, av)
-		local center = Enum.TextXAlignment.Center
-		local dn = label(pf, LP.DisplayName, UDim2.new(1, -12, 0, 22), UDim2.fromOffset(6, 94),
-			{Font = Enum.Font.GothamBlack, TextSize = 16, TextXAlignment = center})
-		local un = label(pf, "@" .. LP.Name, UDim2.new(1, -12, 0, 16), UDim2.fromOffset(6, 116),
-			{TextColor3 = T.Dim, TextSize = 12, TextXAlignment = center})
-		local idl = label(pf, "ID: " .. LP.UserId, UDim2.new(1, -12, 0, 14), UDim2.fromOffset(6, 132),
-			{TextColor3 = T.Dim, TextSize = 10, TextXAlignment = center})
-		new("Frame", {AnchorPoint = Vector2.new(0.5, 0), Size = UDim2.new(0.6, 0, 0, 2),
-			Position = UDim2.new(0.5, 0, 0, 156), BackgroundColor3 = T.Accent, BackgroundTransparency = 0.5}, pf)
-		local tag = label(pf, opt.Tagline or "Ganbare!", UDim2.new(1, -12, 0, 18), UDim2.fromOffset(6, 164),
-			{TextColor3 = T.Accent, Font = Enum.Font.GothamBold, TextSize = 13, TextXAlignment = center})
-		win.Profile = {Avatar = av, DisplayName = dn, Username = un, Id = idl}
-		function win:SetTagline(t) tag.Text = tostring(t) end
-
-		-- cot phai: the thong so
-		local list = scrollList(main, {Size = UDim2.new(1, -180, 1, -50), Position = UDim2.fromOffset(170, 42),
-			ScrollBarImageColor3 = T.Accent})
-		local layout = list:FindFirstChildOfClass("UIListLayout")
-		layout.Padding = UDim.new(0, 6)
-		local order, curRow, rowCount = 0, nil, 0
-		local function add(o) order = order + 1 o.LayoutOrder = order return o end
-		local function newRow()
-			curRow = add(new("Frame", {Size = UDim2.new(1, -6, 0, 48), BackgroundTransparency = 1}, list))
-			new("UIListLayout", {FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 6),
-				SortOrder = Enum.SortOrder.LayoutOrder}, curRow)
-			rowCount = 0
-		end
-		function win:Section(text)
-			curRow = nil
-			add(label(list, string.upper(tostring(text)), UDim2.new(1, -6, 0, 20), nil,
-				{TextColor3 = T.Accent, Font = Enum.Font.GothamBold, TextSize = 12}))
-		end
-		function win:Stat(name, value, wide)
-			if stats[name] then stats[name]:Set(value) return stats[name] end
-			if wide or not curRow or rowCount >= 2 then newRow() end
-			rowCount = rowCount + 1
-			local f = new("Frame", {Size = wide and UDim2.fromScale(1, 1) or UDim2.new(0.5, -3, 1, 0),
-				BackgroundColor3 = T.Row, BackgroundTransparency = 0.2, LayoutOrder = rowCount}, curRow)
-			corner(f, 12)
-			local bar = new("Frame", {AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 0, 0.5, 0),
-				Size = UDim2.fromOffset(4, 22), BackgroundColor3 = T.Accent}, f)
-			corner(bar, 2)
-			label(f, name, UDim2.new(1, -20, 0, 16), UDim2.fromOffset(14, 5), {TextColor3 = T.Dim, TextSize = 11})
-			local v = label(f, tostring(value == nil and "..." or value), UDim2.new(1, -20, 0, 22), UDim2.fromOffset(14, 21),
-				{Font = Enum.Font.GothamBold, TextSize = 15, RichText = true})
-			if wide then rowCount = 2 end
-			local obj = {Label = v}
-			function obj:Set(x) v.Text = tostring(x) end
-			stats[name] = obj
-			return obj
-		end
-		function win:Set(name, value) win:Stat(name, value) end
-
-		-- thanh tien trinh: local b = win:Bar("HP", 1, color)   b:Set(0.5, "50/100", color)
-		function win:Bar(name, frac, color)
-			if stats[name] then stats[name]:Set(frac) return stats[name] end
-			newRow()
-			rowCount = 2
-			local f = new("Frame", {Size = UDim2.fromScale(1, 1), BackgroundColor3 = T.Row,
-				BackgroundTransparency = 0.2}, curRow)
-			corner(f, 12)
-			label(f, name, UDim2.new(1, -80, 0, 16), UDim2.fromOffset(14, 5), {TextColor3 = T.Dim, TextSize = 11})
-			local pct = label(f, "0%", UDim2.fromOffset(56, 16), UDim2.new(1, -66, 0, 5),
-				{TextColor3 = color or T.Accent, Font = Enum.Font.GothamBold, TextSize = 11,
-				 TextXAlignment = Enum.TextXAlignment.Right})
-			local track = new("Frame", {Size = UDim2.new(1, -28, 0, 8), Position = UDim2.fromOffset(14, 30),
-				BackgroundColor3 = T.Bg}, f)
-			corner(track, 4)
-			local fill = new("Frame", {Size = UDim2.fromScale(0, 1), BackgroundColor3 = color or T.Accent}, track)
-			corner(fill, 4)
-			local obj = {}
-			function obj:Set(x, text, c)
-				x = math.clamp(tonumber(x) or 0, 0, 1)
-				TweenService:Create(fill, TweenInfo.new(0.35), {Size = UDim2.fromScale(x, 1)}):Play()
-				pct.Text = text or (math.floor(x * 100 + 0.5) .. "%")
-				if c then fill.BackgroundColor3 = c pct.TextColor3 = c end
-			end
-			obj:Set(frac or 0)
-			stats[name] = obj
-			return obj
-		end
-
-		-- nut bam (2 nut / hang): local b = win:Button("Pause", function() end)   b:SetText("Resume")
-		local btnRow, btnCount
-		function win:Button(name, cb)
-			if not btnRow or curRow ~= btnRow or btnCount >= 2 then
-				curRow = add(new("Frame", {Size = UDim2.new(1, -6, 0, 34), BackgroundTransparency = 1}, list))
-				new("UIListLayout", {FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 6),
-					SortOrder = Enum.SortOrder.LayoutOrder}, curRow)
-				btnRow, btnCount = curRow, 0
-			end
-			btnCount += 1
-			rowCount = 2
-			local b = new("TextButton", {Size = UDim2.new(0.5, -3, 1, 0), BackgroundColor3 = T.Row,
-				BackgroundTransparency = 0.1, Text = name, TextColor3 = T.Text, Font = Enum.Font.GothamBold,
-				TextSize = 12, AutoButtonColor = false, LayoutOrder = btnCount}, curRow)
-			corner(b, 10)
-			new("UIStroke", {Color = T.Accent, Thickness = 1.2, Transparency = 0.4,
-				ApplyStrokeMode = Enum.ApplyStrokeMode.Border}, b)
-			b.Activated:Connect(function()
-				b.BackgroundColor3 = T.Accent
-				TweenService:Create(b, TweenInfo.new(0.35), {BackgroundColor3 = T.Row}):Play()
-				if cb then task.spawn(cb) end
-			end)
-			local obj = {}
-			function obj:SetText(t) b.Text = tostring(t) end
-			return obj
-		end
-
-		-- nhat ky hoat dong: win:LogBox(5) roi win:Log("text", color)
-		local logLabels, logLines = {}, {}
-		function win:LogBox(n)
-			n = n or 5
-			curRow = nil
-			local f = add(new("Frame", {Size = UDim2.new(1, -6, 0, n * 15 + 12), BackgroundColor3 = T.Row,
-				BackgroundTransparency = 0.2}, list))
-			corner(f, 12)
-			for i = 1, n do
-				logLabels[i] = label(f, "", UDim2.new(1, -20, 0, 15), UDim2.fromOffset(10, 6 + (i - 1) * 15),
-					{TextSize = 10, RichText = true, TextColor3 = T.Dim})
-			end
-		end
-		function win:Log(text, color)
-			if #logLabels == 0 then return end
-			table.insert(logLines, string.format("<font color='#8E80C8'>%s</font>  <font color='#%s'>%s</font>",
-				os.date("%H:%M:%S"), (color or T.Text):ToHex(), tostring(text)))
-			while #logLines > #logLabels do table.remove(logLines, 1) end
-			for i, l in ipairs(logLabels) do l.Text = logLines[i] or "" end
-		end
-
-		-- thu nho cua so con moi thanh tieu de
-		local minimized = false
-		local minBtn = new("TextButton", {Size = UDim2.fromOffset(26, 26), Position = UDim2.new(1, -64, 0, 5),
-			BackgroundColor3 = T.Row, Text = "-", TextColor3 = T.Text, Font = Enum.Font.GothamBold, TextSize = 14}, main)
-		corner(minBtn, 13)
-		function win:Minimize(v)
-			if v == nil then v = not minimized end
-			minimized = v
-			pf.Visible, list.Visible = not v, not v
-			if modelImg then modelImg.Visible = not v end
-			TweenService:Create(main, TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-				{Size = UDim2.fromOffset(W, v and 38 or H)}):Play()
-			minBtn.Text = v and "+" or "-"
-		end
-		minBtn.Activated:Connect(function() win:Minimize() end)
-		for _, n in ipairs(opt.Stats or {}) do win:Stat(n) end
-
-		-- nut logo (keo duoc) + phim tat
-		local btnGui = screen("RoxyzButton", 998)
-		local open = new("TextButton", {Size = UDim2.fromOffset(44, 44), Position = UDim2.new(0, 10, 0.35, 0),
-			BackgroundColor3 = T.Bg, Text = "", Active = true}, btnGui)
-		corner(open, 22)
-		stroke(open)
-		logo(open, 34, UDim2.fromOffset(5, 5))
-		drag(open, open)
-		local pressAt
-		open.InputBegan:Connect(function(i) if isPress(i) then pressAt = open.AbsolutePosition end end)
-		open.Activated:Connect(function()
-			if not pressAt or (open.AbsolutePosition - pressAt).Magnitude < 6 then win:Toggle() end
-		end)
-		local toggleKey = opt.ToggleKey or Enum.KeyCode.RightControl
-		local keyConn = UIS.InputBegan:Connect(function(i, gp)
-			if not gp and i.KeyCode == toggleKey then win:Toggle() end
-		end)
-		function win:Destroy()
-			keyConn:Disconnect()
-			gui:Destroy()
-			btnGui:Destroy()
-		end
-		return win
-	end
-
-	return Lib
-end)()
-
--- ====================================================================
--- ======================= PHAN SCRIPT CHINH ==========================
--- ====================================================================
-
--- Anh cua ban (doi link o day neu muon)
-Lib.Assets.Logo = "https://i.ibb.co/zHXsbhkM/1000028857.png"
-Lib.Assets.Model = "https://i.ibb.co/2YsnsxNc/1000028855.png"
-Lib.Assets.Background = "https://4kwallpapers.com/images/walls/thumbs_2t/19156.jpg"
-
--- ================= 1. LOADER =================
-local loader = Lib:Loader({ Title = "ROXYZ HUB", Sub = "Kaitun", Hint = "RightCtrl hoac nut logo de bat / tat UI" })
-for _, s in ipairs({
-	{ 20, "Connecting..." },
-	{ 50, "Loading assets..." },
-	{ 80, "Summoning sakura petals..." },
-}) do
-	loader:Set(s[1], s[2])
-	task.wait(0.8)
+-- ==================== HELPERS ====================
+local FontMap = {}
+do
+    local function mk(family, weight, fb)
+        local ok, f = pcall(function()
+            return Font.new("rbxasset://fonts/families/" .. family .. ".json", weight, Enum.FontStyle.Normal)
+        end)
+        return (ok and f) or Font.fromEnum(fb)
+    end
+    FontMap[Enum.Font.GothamBlack] = mk("FredokaOne", Enum.FontWeight.Regular, Enum.Font.FredokaOne)
+    FontMap[Enum.Font.GothamBold] = mk("Nunito", Enum.FontWeight.ExtraBold, Enum.Font.GothamBold)
+    FontMap[Enum.Font.GothamMedium] = mk("Nunito", Enum.FontWeight.Bold, Enum.Font.GothamMedium)
+    FontMap[Enum.Font.Gotham] = mk("Nunito", Enum.FontWeight.SemiBold, Enum.Font.Gotham)
+end
+local function new(class, props, parent)
+    local o = Instance.new(class)
+    if o:IsA("GuiObject") then o.BorderSizePixel = 0 end
+    for k, v in pairs(props or {}) do
+        if k == "Font" and FontMap[v] then o.FontFace = FontMap[v] else o[k] = v end
+    end
+    o.Parent = parent
+    return o
+end
+local function corner(o, r)
+    return new("UICorner", {CornerRadius = UDim.new(0, r or 8)}, o)
 end
 
--- ================= 2. ACCOUNT WINDOW (profile + thong so) =================
-local win = Lib:AccountWindow({
-	Name = "ROXYZ HUB",
-	Subtitle = "Kaitun",
-	Tagline = "Ganbare!",
-})
-
-win:Section("Account")
-win:Stat("Level", "1")
-win:Stat("Money", "0")
-win:Stat("Race", "<font color='#FF7DB9'>Human V1</font>")
-win:Stat("Fragments", "0")
-win:Section("Progress")
-win:Stat("Quest", "0%")
-win:Stat("Server", "1 / 12")
-local questBar = win:Bar("Quest progress", 0)
-local hpBar = win:Bar("HP", 1, Color3.fromRGB(120, 230, 160))
-win:Section("Session")
-win:Stat("Uptime", "00:00:00")
-win:Stat("Beli / hour", "0")
-win:Stat("FPS", "--")
-win:Stat("Ping", "-- ms")
-win:Section("Task")
-win:Stat("Current task", "Idle...", true)
-
-win:Section("Controls")
-local paused, hp, ticks, server = false, 100, 0, 1
-local pauseBtn
-pauseBtn = win:Button("Pause", function()
-	paused = not paused
-	pauseBtn:SetText(paused and "Resume" or "Pause")
-	win:SetState(paused and "Paused" or "Running", paused and Lib.Theme.Gold or nil)
-	win:Event(paused and "warn" or "success", paused and "Paused" or "Resumed")
-end)
-win:Button("Hop server", function()
-	server = math.random(1, 12)
-	win:Set("Server", server .. " / 12")
-	win:Event("info", "Hopping to server #" .. server .. "...")
-end)
-win:Button("Minimize", function() win:Minimize(true) end)
-win:Button("Test level up", function() win:Event("level", "Test: Level up!") end)
-
-win:Section("Activity")
-win:LogBox(5)
-
-local hour = tonumber(os.date("%H")) or 12
-win:SetTagline(hour < 11 and "Ohayo!" or hour < 18 and "Konnichiwa!" or "Konbanwa!")
-
--- ================= 3. STATUS CARD =================
-local status = Lib:StatusCard({
-	Title = "ROXYZ HUB",
-	Sub = "Kaitun  |  Status",
-	Info = "Lv.1  |  0 Beli  |  0 Frag",
-	Position = UDim2.fromOffset(64, 10),
-})
-status:SetStatus("Idle...")
-status:SetRight("0%")
-
-loader:Finish()
-task.delay(2.6, function()
-	win:Toggle(true)
-	win:Event("info", "Welcome! Tap the logo to hide / show", 4)
-end)
-
--- ================= 4. SO LIEU GIA LAP =================
-local RunService = game:GetService("RunService")
-local StatsService = game:GetService("Stats")
-
-local level, money, frag, quest = 1, 0, 0, 0
-local shownMoney = 0
-local startedAt = os.clock()
-local tasks = { "Killing Bandits [3/8]", "Traveling to Jungle...", "Collecting chest", "Turning in quest" }
-
-local function commas(n)
-	local s = tostring(n):reverse():gsub("(%d%d%d)", "%1,"):reverse()
-	return (s:gsub("^,", ""))
+-- animation helpers
+local Back, Quad, Sine = Enum.EasingStyle.Back, Enum.EasingStyle.Quad, Enum.EasingStyle.Sine
+local function tween(o, t, props, style, dir)
+    local tw = TweenService:Create(o, TweenInfo.new(t, style or Quad, dir or Enum.EasingDirection.Out), props)
+    tw:Play()
+    return tw
+end
+local function loop(o, t, props) -- nhip nhang vo han (di roi quay lai)
+    TweenService:Create(o, TweenInfo.new(t, Sine, Enum.EasingDirection.InOut, -1, true), props):Play()
+end
+local function hover(b, base)
+    local over = base:Lerp(T.Accent, 0.3)
+    b.MouseEnter:Connect(function() tween(b, 0.15, {BackgroundColor3 = over}) end)
+    b.MouseLeave:Connect(function() tween(b, 0.2, {BackgroundColor3 = base}) end)
 end
 
--- so Money chay mem tu so cu den so moi
-local function rollMoney(target)
-	local from = shownMoney
-	shownMoney = target
-	task.spawn(function()
-		local t0 = os.clock()
-		while os.clock() - t0 < 0.6 do
-			local a = (os.clock() - t0) / 0.6
-			win:Set("Money", commas(math.floor(from + (target - from) * a)))
-			task.wait()
-		end
-		win:Set("Money", commas(target))
-	end)
+local function stroke(o)
+    local st = new("UIStroke", {Color = Color3.new(1, 1, 1), Thickness = 2, Transparency = 0.15,
+        ApplyStrokeMode = Enum.ApplyStrokeMode.Border}, o)
+    local g = new("UIGradient", {Color = ColorSequence.new({
+        ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 105, 170)),
+        ColorSequenceKeypoint.new(0.35, Color3.fromRGB(255, 190, 220)),
+        ColorSequenceKeypoint.new(0.7, Color3.fromRGB(255, 125, 185)),
+        ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 105, 170))})}, st)
+    TweenService:Create(g, TweenInfo.new(7, Enum.EasingStyle.Linear, Enum.EasingDirection.In, -1),
+        {Rotation = 360}):Play()
+    return st
+end
+-- hao quang hong (glow) quanh khung
+local function glow(o, transparency)
+    return new("ImageLabel", {Name = "Glow", AnchorPoint = Vector2.new(0.5, 0.5),
+        Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.new(1, 46, 1, 46), BackgroundTransparency = 1,
+        Image = "rbxassetid://1316045217", ImageColor3 = T.Accent, ImageTransparency = transparency or 0.5,
+        ScaleType = Enum.ScaleType.Slice, SliceCenter = Rect.new(10, 10, 118, 118), ZIndex = 0}, o)
+end
+local function label(parent, str, size, pos, extra)
+    local props = {Text = str, Size = size, Position = pos or UDim2.new(), BackgroundTransparency = 1,
+        TextColor3 = T.Text, Font = Enum.Font.GothamMedium, TextSize = 12,
+        TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd}
+    for k, v in pairs(extra or {}) do props[k] = v end
+    return new("TextLabel", props, parent)
+end
+local function button(parent, str, h)
+    local b = new("TextButton", {Size = UDim2.new(1, -4, 0, h or 28), BackgroundColor3 = T.Row,
+        Text = str, TextColor3 = T.Text, Font = Enum.Font.GothamMedium, TextSize = 12,
+        TextTruncate = Enum.TextTruncate.AtEnd, AutoButtonColor = false}, parent)
+    corner(b, 6)
+    hover(b, T.Row)
+    return b
+end
+local function scrollList(parent, props)
+    local p = {BackgroundTransparency = 1, ScrollBarThickness = 2, CanvasSize = UDim2.new(),
+        AutomaticCanvasSize = Enum.AutomaticSize.Y}
+    for k, v in pairs(props or {}) do p[k] = v end
+    local s = new("ScrollingFrame", p, parent)
+    new("UIListLayout", {Padding = UDim.new(0, 4), SortOrder = Enum.SortOrder.LayoutOrder}, s)
+    return s
+end
+local function isPress(i)
+    return i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch
+end
+local function drag(handle, target)
+    local start, origin, active
+    handle.InputBegan:Connect(function(i)
+        if isPress(i) then active, start, origin = i, i.Position, target.Position end
+    end)
+    local c1 = UIS.InputChanged:Connect(function(i)
+        if active and (i.UserInputType == Enum.UserInputType.MouseMovement or i == active) then
+            local d = i.Position - start
+            target.Position = UDim2.new(origin.X.Scale, origin.X.Offset + d.X, origin.Y.Scale, origin.Y.Offset + d.Y)
+        end
+    end)
+    local c2 = UIS.InputEnded:Connect(function(i)
+        if active and (i == active or i.UserInputType == Enum.UserInputType.MouseButton1) then active = nil end
+    end)
+    handle.Destroying:Connect(function() c1:Disconnect() c2:Disconnect() end)
+end
+-- thu nho cho vua man hinh; tra ve UIScale (dung de lam animation mo/dong)
+local function fit(obj, w, h, max)
+    local v = workspace.CurrentCamera.ViewportSize
+    return new("UIScale", {Scale = math.min(max or 1, v.X / (w + 30), v.Y / (h + 60))}, obj)
+end
+-- nut logo tron: keo duoc, bam thi nay len
+local function floatButton(btnGui, size, radius, onClick)
+    local open = new("TextButton", {Size = UDim2.fromOffset(size, size), Position = UDim2.new(0, 10, 0.35, 0),
+        BackgroundColor3 = T.Bg, Text = "", Active = true, AutoButtonColor = false}, btnGui)
+    corner(open, radius)
+    stroke(open)
+    local sc = new("UIScale", {Scale = 0.01}, open)
+    tween(sc, 0.6, {Scale = 1}, Back)
+    return open, sc
 end
 
--- FPS
-local frames, fps = 0, 0
-RunService.Heartbeat:Connect(function() frames += 1 end)
-task.spawn(function()
-	while win.Gui and win.Gui.Parent do
-		task.wait(1)
-		fps, frames = frames, 0
-	end
-end)
-
-local function getPing()
-	local ok, v = pcall(function()
-		return math.floor(StatsService.Network.ServerStatsItem["Data Ping"]:GetValue())
-	end)
-	return ok and v or 0
+-- gui parent
+local GuiRoot
+local function guiRoot()
+    if GuiRoot then return GuiRoot end
+    if gethui then
+        local ok, g = pcall(gethui)
+        if ok and g then GuiRoot = g return g end
+    end
+    local ok, cg = pcall(function() return game:GetService("CoreGui") end)
+    if ok and cg then
+        local test = Instance.new("ScreenGui")
+        local can = pcall(function() test.Parent = cg end)
+        test:Destroy()
+        if can then GuiRoot = cg return cg end
+    end
+    GuiRoot = LP:WaitForChild("PlayerGui")
+    return GuiRoot
+end
+local function screen(name, order)
+    local root = guiRoot()
+    local old = root:FindFirstChild(name)
+    if old then old:Destroy() end
+    return new("ScreenGui", {Name = name, ResetOnSpawn = false, DisplayOrder = order,
+        ZIndexBehavior = Enum.ZIndexBehavior.Sibling}, root)
 end
 
-local reconnecting = false
-task.spawn(function()
-	local i = 0
-	while win.Gui and win.Gui.Parent do
-		task.wait(1)
-		if paused then continue end
-		ticks += 1
-		money += math.random(200, 900)
-		frag += math.random(0, 3)
-		quest += math.random(4, 12)
-		i = i % #tasks + 1
+-- ==================== TAI ANH (tu kiem tra, tu bo cache loi) ====================
+local function isImage(d)
+    return type(d) == "string" and #d > 100 and (d:sub(1, 4) == "\137PNG" or d:sub(1, 2) == "\255\216"
+        or d:sub(1, 4) == "GIF8")
+end
+local assetCache = {}
+local function fetch(url)
+    if not url or url == "" then return nil end
+    if assetCache[url] then return assetCache[url] end
+    local getAsset = getcustomasset or getsynasset
+    if not (getAsset and writefile and isfile and readfile) then return nil end
+    local ext = (url:match("%.(%w+)[^%.]*$") or "png"):lower()
+    if ext ~= "png" and ext ~= "jpg" and ext ~= "jpeg" then ext = "png" end
+    local file = "roxyzlib_" .. url:gsub("%W", ""):sub(-28) .. "." .. ext
+    local ok, err = pcall(function()
+        if not isfile(file) or not isImage(readfile(file)) then
+            local data = game:HttpGet(url)
+            assert(isImage(data), "khong phai anh (host tra ve trang loi?)")
+            writefile(file, data)
+        end
+        assetCache[url] = getAsset(file)
+    end)
+    if not ok then warn("[RoxyzLib] Image error: " .. tostring(err)) end
+    return assetCache[url]
+end
+function Lib:Preload()
+    fetch(Lib.Assets.Logo)
+    fetch(Lib.Assets.Background)
+    fetch(Lib.Assets.Model)
+end
 
-		if quest >= 100 then
-			quest = 0
-			level += 1
-			win:Event("level", "Level up! Lv." .. level)
-		end
+local function image(url, props, parent, radius, fallback)
+    props.BackgroundTransparency = 1
+    local img = new("ImageLabel", props, parent)
+    corner(img, radius or 10)
+    local asset = fetch(url)
+    img.Image = asset or ""
+    if not asset and fallback then
+        label(img, fallback, UDim2.fromScale(1, 1), nil, {Font = Enum.Font.GothamBlack, TextScaled = true,
+            TextXAlignment = Enum.TextXAlignment.Center, TextColor3 = T.Accent})
+    end
+    return img
+end
+local function background(parent, transparency)
+    return image(Lib.Assets.Background, {Size = UDim2.fromScale(1, 1), ZIndex = 0,
+        ScaleType = Enum.ScaleType.Crop, ImageTransparency = transparency}, parent, 12)
+end
+local function logo(parent, size, pos)
+    return image(Lib.Assets.Logo, {Size = UDim2.fromOffset(size, size), Position = pos,
+        ScaleType = Enum.ScaleType.Fit}, parent, 10, "R")
+end
 
-		-- su kien ngau nhien de xem hieu ung
-		local r = math.random()
-		if r < 0.05 then
-			win:Event("success", "Got a rare chest!")
-		elseif r < 0.08 then
-			win:Event("warn", "HP is low!")
-			win:SetState("Warning", Lib.Theme.Gold)
-			task.delay(3, function() if not reconnecting then win:SetState("Running") end end)
-		elseif r < 0.095 and not reconnecting then
-			reconnecting = true
-			win:Event("error", "Connection lost, retrying...", 3)
-			win:SetState("Reconnecting", Lib.Theme.Red)
-			task.delay(3.5, function()
-				reconnecting = false
-				win:SetState("Running")
-				win:Event("success", "Reconnected!")
-			end)
-		end
+-- canh hoa anh dao roi + sao lap lanh
+local function petals(parent, maxCount)
+    maxCount = maxCount or 10
+    local fx = new("Frame", {Name = "FX", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1,
+        ClipsDescendants = true, ZIndex = 1}, parent)
+    for _, d in ipairs({{0.82, 0.12, 8, 0}, {0.93, 0.3, 5, 0.5}, {0.68, 0.06, 5, 1}}) do
+        local s = new("Frame", {AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(d[1], d[2]),
+            Size = UDim2.fromOffset(d[3], d[3]), Rotation = 45, BackgroundColor3 = T.Gold,
+            BackgroundTransparency = 0.15, ZIndex = 1}, fx)
+        TweenService:Create(s, TweenInfo.new(1.2 + math.random() * 0.8, Sine,
+            Enum.EasingDirection.InOut, -1, true, d[4]),
+            {BackgroundTransparency = 0.95, Size = UDim2.fromOffset(d[3] * 0.35, d[3] * 0.35)}):Play()
+    end
+    local gui = parent:FindFirstAncestorOfClass("ScreenGui")
+    local count = 0
+    task.spawn(function()
+        while fx:IsDescendantOf(game) do
+            if (not gui or gui.Enabled) and parent.Visible ~= false and count < maxCount then
+                count += 1
+                local w = math.random(7, 12)
+                local x = math.random()
+                local p = new("Frame", {Size = UDim2.fromOffset(w, math.floor(w * 0.68)),
+                    Position = UDim2.new(x, 0, 0, -14),
+                    BackgroundColor3 = math.random() < 0.55 and T.Accent or Color3.fromRGB(255, 196, 224),
+                    BackgroundTransparency = 0.2 + math.random() * 0.3, Rotation = math.random(0, 360),
+                    ZIndex = 1}, fx)
+                corner(p, 99)
+                local tw = TweenService:Create(p, TweenInfo.new(6 + math.random() * 5, Sine,
+                    Enum.EasingDirection.InOut), {
+                    Position = UDim2.new(math.clamp(x + (math.random() - 0.5) * 0.4, 0, 1), 0, 1, 14),
+                    Rotation = p.Rotation + math.random(180, 540), BackgroundTransparency = 0.9})
+                tw.Completed:Connect(function() count -= 1 p:Destroy() end)
+                tw:Play()
+            end
+            task.wait(0.5 + math.random() * 0.8)
+        end
+    end)
+    return fx
+end
 
-		-- Account window
-		local secs = math.floor(os.clock() - startedAt)
-		win:Set("Level", level)
-		rollMoney(money)
-		win:Set("Fragments", frag)
-		win:Set("Quest", quest .. "%")
-		questBar:Set(quest / 100)
-		hp = math.clamp(hp + math.random(-9, 6), 8, 100)
-		hpBar:Set(hp / 100, hp .. " / 100",
-			hp > 50 and Color3.fromRGB(120, 230, 160) or hp > 25 and Lib.Theme.Gold or Lib.Theme.Red)
-		if ticks % 4 == 0 then win:Log("Task: " .. tasks[i]) end
-		win:Set("Uptime", string.format("%02d:%02d:%02d", secs // 3600, secs % 3600 // 60, secs % 60))
-		win:Set("Beli / hour", commas(math.floor(money / math.max(secs, 1) * 3600)))
-		win:Set("FPS", fps)
-		win:Set("Ping", getPing() .. " ms")
-		win:Set("Current task", "<font color='#FF7DB9'>" .. tasks[i] .. "</font>")
+-- ==================== NOTIFY ====================
+local notifyGui, notifyHolder
+local KINDS = {
+    info = {T.Accent, "i"},
+    success = {T.Green, "+"},
+    warn = {T.Gold, "!"},
+    error = {T.Red, "x"},
+    level = {T.Gold, "*"},
+}
+-- Lib:Notify({Content = "...", Time = 3, Type = "info|success|warn|error|level"})
+function Lib:Notify(o)
+    o = o or {}
+    if not notifyGui or not notifyGui.Parent then
+        notifyGui = screen("RoxyzNotify", 1000)
+        notifyHolder = new("Frame", {Size = UDim2.new(0, 250, 1, -20), Position = UDim2.new(1, -260, 0, 10),
+            BackgroundTransparency = 1}, notifyGui)
+        new("UIListLayout", {Padding = UDim.new(0, 6), VerticalAlignment = Enum.VerticalAlignment.Bottom,
+            SortOrder = Enum.SortOrder.LayoutOrder}, notifyHolder)
+    end
+    local k = KINDS[o.Type or "info"] or KINDS.info
+    local dur = o.Time or 3
+    local slot = new("Frame", {Size = UDim2.new(1, 0, 0, 36), BackgroundTransparency = 1}, notifyHolder)
+    local card = new("Frame", {Size = UDim2.fromScale(1, 1), Position = UDim2.new(1.3, 0, 0, 0),
+        BackgroundColor3 = T.Bg, BackgroundTransparency = 0.05}, slot)
+    corner(card, 12)
+    new("UIStroke", {Color = k[1], Thickness = 1.5, ApplyStrokeMode = Enum.ApplyStrokeMode.Border}, card)
+    local badge = new("TextLabel", {Size = UDim2.fromOffset(22, 22), Position = UDim2.fromOffset(8, 7),
+        BackgroundColor3 = k[1], Text = k[2], TextColor3 = T.Bg, Font = Enum.Font.GothamBlack, TextSize = 14}, card)
+    corner(badge, 11)
+    label(card, tostring(o.Content or ""), UDim2.new(1, -44, 1, -4), UDim2.fromOffset(38, 0), {RichText = true})
+    local bar = new("Frame", {Size = UDim2.new(1, -20, 0, 2), Position = UDim2.new(0, 10, 1, -4),
+        BackgroundColor3 = k[1], BackgroundTransparency = 0.2}, card)
+    corner(bar, 1)
+    tween(card, 0.4, {Position = UDim2.new()}, Back)
+    TweenService:Create(badge, TweenInfo.new(0.5, Sine, Enum.EasingDirection.InOut, 2, true),
+        {Size = UDim2.fromOffset(18, 18), Position = UDim2.fromOffset(10, 9)}):Play()
+    tween(bar, dur, {Size = UDim2.new(0, 0, 0, 2)}, Enum.EasingStyle.Linear)
+    task.delay(dur, function()
+        tween(card, 0.3, {Position = UDim2.new(1.3, 0, 0, 0)}, Quad, Enum.EasingDirection.In)
+        task.wait(0.32)
+        slot:Destroy()
+    end)
+end
 
-		-- Status card
-		status:SetStatus(tasks[i])
-		status:SetRight(quest .. "%")
-		status:SetProgress(quest / 100)
-		status:SetInfo("Lv." .. level .. "  |  " .. commas(money) .. " Beli  |  " .. frag .. " Frag")
-	end
-end)
+-- ==================== THE MINI (dung chung cho Loader + StatusCard) ====================
+local function buildCard(gui, opt)
+    local card = new("Frame", {Size = UDim2.fromOffset(300, 120), AnchorPoint = opt.Anchor or Vector2.new(0, 0),
+        Position = opt.Position or UDim2.fromOffset(10, 64), BackgroundColor3 = T.Bg, Active = true}, gui)
+    local sc = fit(card, 300, 120)
+    local base = sc.Scale
+    corner(card, 16)
+    stroke(card)
+    local gl = glow(card)
+    loop(gl, 1.8, {ImageTransparency = 0.74}) -- hao quang tho nhe
+    background(card, 0.55)
+    petals(card, 8)
+    if opt.Model then
+        local ms = opt.ModelSize or Vector2.new(175, 240)
+        local m = image(Lib.Assets.Model, {Size = UDim2.fromOffset(ms.X, ms.Y), AnchorPoint = Vector2.new(1, 1),
+            Position = UDim2.new(1, -4, 1, 0), ScaleType = Enum.ScaleType.Fit}, card, 0)
+        loop(m, 2.4, {Position = UDim2.new(1, -4, 1, -5)}) -- nhan vat nhun nhay
+    end
+    local lg = logo(card, 44, UDim2.fromOffset(12, 12))
+    loop(lg, 1.6, {Position = UDim2.fromOffset(12, 8)})
+    label(card, opt.Title or "ROXYZ HUB", UDim2.new(1, -76, 0, 24), UDim2.fromOffset(66, 12),
+        {Font = Enum.Font.GothamBlack, TextSize = 20})
+    local sub = label(card, opt.Sub or "", UDim2.new(1, -76, 0, 14), UDim2.fromOffset(66, 38),
+        {TextColor3 = T.Dim, TextSize = 11})
+    local status = label(card, "...", UDim2.new(1, -90, 0, 16), UDim2.fromOffset(12, 66),
+        {TextSize = 11, RichText = true})
+    local right = label(card, "", UDim2.fromOffset(70, 16), UDim2.new(1, -82, 0, 66),
+        {TextColor3 = T.Accent, Font = Enum.Font.GothamBlack, TextSize = 12,
+         TextXAlignment = Enum.TextXAlignment.Right})
+    local track = new("Frame", {Size = UDim2.new(1, -24, 0, 6), Position = UDim2.fromOffset(12, 88),
+        BackgroundColor3 = T.Row}, card)
+    corner(track, 3)
+    local fill = new("Frame", {Size = UDim2.fromScale(0, 1), BackgroundColor3 = T.Accent,
+        ClipsDescendants = true}, track)
+    corner(fill, 3)
+    -- vet sang chay doc thanh tien trinh
+    local shine = new("Frame", {Size = UDim2.fromScale(0.35, 1), Position = UDim2.fromScale(-0.4, 0),
+        BackgroundColor3 = Color3.new(1, 1, 1), BackgroundTransparency = 0.7}, fill)
+    TweenService:Create(shine, TweenInfo.new(1.3, Enum.EasingStyle.Linear, Enum.EasingDirection.Out, -1),
+        {Position = UDim2.fromScale(1.1, 0)}):Play()
+    local info = label(card, opt.Info or "", UDim2.new(1, -24, 0, 14), UDim2.fromOffset(12, 100),
+        {TextColor3 = T.Dim, TextSize = 10})
+    if opt.Drag ~= false then drag(card, card) end
 
--- ================= 5. DISCORD WEBHOOK (tuy chon, dan link vao WEBHOOK de bat) =================
-local WEBHOOK = "" -- vi du: "https://discord.com/api/webhooks/xxx/yyy"
-task.spawn(function()
-	local HttpService = game:GetService("HttpService")
-	while win.Gui and win.Gui.Parent do
-		task.wait(600) -- 10 phut / lan
-		if WEBHOOK ~= "" then
-			pcall(function()
-				local req = request or http_request or (syn and syn.request)
-				req({
-					Url = WEBHOOK, Method = "POST", Headers = {["Content-Type"] = "application/json"},
-					Body = HttpService:JSONEncode({content = string.format(
-						"**ROXYZ HUB Kaitun** | Lv.%d | %s Beli | %d Frag | Quest %d%%", level, commas(money), frag, quest)}),
-				})
-			end)
-		end
-	end
-end)
+    -- xuat hien: bat len
+    sc.Scale = base * 0.7
+    tween(sc, 0.55, {Scale = base}, Back)
+
+    local c = {Frame = card, Gui = gui}
+    function c:SetSub(s) sub.Text = tostring(s) end
+    function c:SetStatus(s, color)
+        s = tostring(s)
+        if status.Text ~= s then -- chu doi: truot len + hien dan
+            status.TextTransparency = 1
+            status.Position = UDim2.fromOffset(12, 71)
+            tween(status, 0.3, {TextTransparency = 0, Position = UDim2.fromOffset(12, 66)})
+        end
+        status.Text = s
+        status.TextColor3 = color or T.Text
+    end
+    function c:SetRight(s, quiet)
+        s = tostring(s)
+        if right.Text ~= s and not quiet then
+            right.TextSize = 15
+            tween(right, 0.3, {TextSize = 12})
+        end
+        right.Text = s
+    end
+    function c:SetInfo(s) info.Text = tostring(s) end
+    function c:SetProgress(p)
+        tween(fill, 0.4, {Size = UDim2.fromScale(math.clamp(p, 0, 1), 1)}, Enum.EasingStyle.Quint)
+    end
+    function c:Close(cb) -- thu nho bien mat
+        tween(sc, 0.35, {Scale = 0.01}, Back, Enum.EasingDirection.In)
+        task.delay(0.37, function() if cb then cb() end end)
+    end
+    function c:SetVisible(v)
+        if v then
+            card.Visible = true
+            sc.Scale = base * 0.8
+            tween(sc, 0.4, {Scale = base}, Back)
+        else
+            tween(sc, 0.2, {Scale = base * 0.85}, Quad, Enum.EasingDirection.In)
+            task.delay(0.21, function() card.Visible = false end)
+        end
+    end
+    function c:Destroy() c:Close(function() gui:Destroy() end) end
+    return c
+end
+
+function Lib:Loader(opt)
+    opt = opt or {}
+    local gui = screen("RoxyzLoading", 10000)
+    gui.IgnoreGuiInset = true
+    local wait = label(gui, "ROXYZ HUB  •  Installing images...", UDim2.new(1, 0, 0, 24),
+        UDim2.new(0, 0, 0.5, -12), {TextXAlignment = Enum.TextXAlignment.Center, TextSize = 13})
+    loop(wait, 0.7, {TextTransparency = 0.6})
+    task.wait()
+    Lib:Preload()
+    wait:Destroy()
+    -- man hinh toi dan
+    local dim = new("Frame", {Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(0, 0, 0),
+        BackgroundTransparency = 1, ZIndex = 0}, gui)
+    tween(dim, 0.5, {BackgroundTransparency = 0.45})
+    local card = buildCard(gui, {Title = opt.Title, Sub = opt.Sub or "Loading",
+        Anchor = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Drag = false,
+        Info = opt.Hint or "RightCtrl hoac nut logo de bat / tat UI"})
+    card:SetStatus("Initializing...")
+    card:SetRight("0%", true)
+    local started, shown = os.clock(), 0
+    local l = {Card = card, Gui = gui}
+    function l:Set(p, msg)
+        if msg then card:SetStatus(msg) end
+        card:SetProgress(p / 100)
+        local from = shown
+        shown = p
+        task.spawn(function() -- so % chay muot
+            local t0 = os.clock()
+            while os.clock() - t0 < 0.35 do
+                card:SetRight(math.floor(from + (p - from) * ((os.clock() - t0) / 0.35)) .. "%", true)
+                task.wait()
+            end
+            card:SetRight(math.floor(p) .. "%", true)
+        end)
+    end
+    local function leave()
+        tween(dim, 0.35, {BackgroundTransparency = 1})
+        card:Close(function() gui:Destroy() end)
+    end
+    function l:Finish()
+        l:Set(100, "Ready!")
+        task.delay(math.max(0.6, 2.5 - (os.clock() - started)), leave)
+    end
+    function l:Fail(msg)
+        card:SetStatus(msg, T.Red)
+        task.delay(4, leave)
+    end
+    return l
+end
+
+function Lib:StatusCard(opt)
+    opt = opt or {}
+    local gui = screen(opt.GuiName or "RoxyzStatus", 997)
+    return buildCard(gui, {Title = opt.Title, Sub = opt.Sub or "Status",
+        Position = opt.Position, Anchor = opt.Anchor, Info = opt.Info, Drag = opt.Drag,
+        Model = opt.Model ~= false, ModelSize = opt.ModelSize}) -- Model = false de tat anh model
+end
+
+-- ==================== WINDOW (co Tab) ====================
+function Lib:CreateWindow(opt)
+    opt = opt or {}
+    local win = {Flags = {}, IsOpen = false}
+    local setters, loading, listeners = {}, false, {}
+    local folder = opt.Folder or "RoxyzHub"
+    local FILE = folder .. "/" .. tostring(opt.Config or game.GameId) .. ".txt"
+
+    local function save()
+        if loading or not writefile then return end
+        pcall(function()
+            if makefolder and isfolder and not isfolder(folder) then makefolder(folder) end
+            writefile(FILE, HttpService:JSONEncode(win.Flags))
+        end)
+    end
+    function win:SaveConfig() save() end
+    function win:Set(flag, v) if setters[flag] then setters[flag](v) end end
+    function win:Get(flag) return win.Flags[flag] end
+    function win:LoadConfig()
+        local data = {}
+        pcall(function()
+            if isfile and isfile(FILE) then data = HttpService:JSONDecode(readfile(FILE)) end
+        end)
+        loading = true
+        for flag, v in pairs(data) do win:Set(flag, v) end
+        loading = false
+    end
+    function win:Notify(o) Lib:Notify(o) end
+
+    local size = opt.Size or Vector2.new(560, 360)
+    local gui = screen(opt.GuiName or "RoxyzMenu", 999)
+    gui.Enabled = false
+    win.Gui = gui
+    local main = new("Frame", {Size = UDim2.fromOffset(size.X, size.Y), AnchorPoint = Vector2.new(0.5, 0.5),
+        Position = UDim2.fromScale(0.5, 0.5), BackgroundColor3 = T.Bg}, gui)
+    corner(main, 16)
+    stroke(main)
+    local sc = fit(main, size.X, size.Y)
+    local base = sc.Scale
+    glow(main)
+    background(main, 0.72)
+    petals(main, 12)
+    local lg = logo(main, 24, UDim2.fromOffset(10, 5))
+    loop(lg, 1.8, {Position = UDim2.fromOffset(10, 3)})
+    local title = (opt.Name or "ROXYZ HUB") .. (opt.Subtitle and ("  |  " .. opt.Subtitle) or "")
+    local header = label(main, title, UDim2.new(1, -84, 0, 34), UDim2.fromOffset(42, 0),
+        {Font = Enum.Font.GothamBlack, TextSize = 14, Active = true})
+    drag(header, main)
+
+    -- bat / tat co animation
+    local seq = 0
+    local function setOpen(v)
+        seq += 1
+        local my = seq
+        win.IsOpen = v
+        if v then
+            gui.Enabled = true
+            sc.Scale = base * 0.8
+            tween(sc, 0.45, {Scale = base}, Back)
+        else
+            tween(sc, 0.18, {Scale = base * 0.85}, Quad, Enum.EasingDirection.In)
+            task.delay(0.19, function() if seq == my then gui.Enabled = false end end)
+        end
+        for _, fn in ipairs(listeners) do task.spawn(fn, v) end
+    end
+    function win:Toggle(v)
+        if v == nil then v = not win.IsOpen end
+        setOpen(v)
+    end
+    function win:OnToggle(fn) table.insert(listeners, fn) end
+    local closeBtn = new("TextButton", {Size = UDim2.fromOffset(24, 24), Position = UDim2.new(1, -30, 0, 5),
+        BackgroundColor3 = T.Row, Text = "X", TextColor3 = T.Text, Font = Enum.Font.GothamBold, TextSize = 12,
+        AutoButtonColor = false}, main)
+    corner(closeBtn, 6)
+    hover(closeBtn, T.Row)
+    closeBtn.Activated:Connect(function() setOpen(false) end)
+
+    -- sidebar + profile Roblox
+    local showProfile = opt.Profile ~= false
+    local side = scrollList(main, {Size = UDim2.new(0, 112, 1, showProfile and -102 or -42),
+        Position = UDim2.fromOffset(8, 34)})
+    if showProfile then
+        local pf = new("Frame", {Size = UDim2.fromOffset(112, 54), Position = UDim2.new(0, 8, 1, -62),
+            BackgroundColor3 = T.Row}, main)
+        corner(pf, 8)
+        local av = new("ImageLabel", {Size = UDim2.fromOffset(36, 36), Position = UDim2.fromOffset(9, 9),
+            BackgroundColor3 = T.Bg, Image = string.format(
+                "rbxthumb://type=AvatarHeadShot&id=%d&w=150&h=150", LP.UserId)}, pf)
+        corner(av, 18)
+        local ring = new("UIStroke", {Color = T.Accent, Thickness = 2,
+            ApplyStrokeMode = Enum.ApplyStrokeMode.Border}, av)
+        loop(ring, 1.2, {Thickness = 3.5, Transparency = 0.4})
+        local dn = label(pf, LP.DisplayName, UDim2.new(1, -56, 0, 16), UDim2.fromOffset(52, 10),
+            {Font = Enum.Font.GothamBold, TextSize = 11})
+        local un = label(pf, "@" .. LP.Name, UDim2.new(1, -56, 0, 14), UDim2.fromOffset(52, 27),
+            {TextColor3 = T.Dim, TextSize = 9})
+        win.Profile = {Avatar = av, DisplayName = dn, Username = un}
+    end
+
+    -- nut logo (keo duoc) + phim tat
+    local btnGui = screen("RoxyzButton", 998)
+    local open, bsc = floatButton(btnGui, 40, 10)
+    logo(open, 32, UDim2.fromOffset(4, 4))
+    drag(open, open)
+    local pressAt
+    open.InputBegan:Connect(function(i) if isPress(i) then pressAt = open.AbsolutePosition end end)
+    open.Activated:Connect(function()
+        if not pressAt or (open.AbsolutePosition - pressAt).Magnitude < 6 then
+            bsc.Scale = 0.8
+            tween(bsc, 0.35, {Scale = 1}, Back)
+            win:Toggle()
+        end
+    end)
+    local toggleKey = opt.ToggleKey or Enum.KeyCode.RightControl
+    local keyConn = UIS.InputBegan:Connect(function(i, gp)
+        if not gp and i.KeyCode == toggleKey then win:Toggle() end
+    end)
+    function win:Destroy()
+        keyConn:Disconnect()
+        gui:Destroy()
+        btnGui:Destroy()
+    end
+
+    -- ==================== TAB ====================
+    local pages = {}
+    function win:Tab(name)
+        local page = scrollList(main, {Size = UDim2.new(1, -134, 1, -42), Position = UDim2.fromOffset(126, 34),
+            Visible = false})
+        local tabBtn = button(side, name)
+        local function show()
+            for _, p in ipairs(pages) do
+                local on = p.page == page
+                if on and not p.page.Visible then -- trang moi truot vao
+                    p.page.Position = UDim2.fromOffset(142, 34)
+                    p.page.Visible = true
+                    tween(p.page, 0.3, {Position = UDim2.fromOffset(126, 34)}, Enum.EasingStyle.Quint)
+                else
+                    p.page.Visible = on
+                end
+                tween(p.btn, 0.2, {BackgroundColor3 = on and T.Accent or T.Row})
+            end
+        end
+        table.insert(pages, {page = page, btn = tabBtn})
+        tabBtn.Activated:Connect(show)
+        if #pages == 1 then show() end
+
+        local order = 0
+        local function add(obj) order = order + 1 obj.LayoutOrder = order return obj end
+        local function row(h)
+            local f = add(new("Frame", {Size = UDim2.new(1, -4, 0, h or 28), BackgroundColor3 = T.Row,
+                BackgroundTransparency = 0.15}, page))
+            corner(f, 6)
+            return f
+        end
+        local function bind(flag, default, apply, cb)
+            local function set(v, silent)
+                apply(v)
+                win.Flags[flag] = v
+                if not silent then
+                    if cb then task.spawn(cb, v) end
+                    save()
+                end
+            end
+            setters[flag] = set
+            if default ~= nil then set(default, true) end
+            return set
+        end
+
+        local tab = {}
+
+        -- text: Section / Label / Paragraph
+        function tab:Section(text)
+            add(label(page, text, UDim2.new(1, -4, 0, 22), nil, {TextColor3 = T.Accent, Font = Enum.Font.GothamBold}))
+        end
+        function tab:Label(o)
+            local text = type(o) == "table" and o.Text or o
+            local l = add(label(page, tostring(text), UDim2.new(1, -4, 0, 18), nil,
+                {TextColor3 = type(o) == "table" and o.Color or T.Dim}))
+            local obj = {}
+            function obj:Set(s) l.Text = tostring(s) end
+            function obj:SetColor(c) l.TextColor3 = c end
+            return obj
+        end
+        function tab:Paragraph(o)
+            local f = add(new("Frame", {Size = UDim2.new(1, -4, 0, 0), AutomaticSize = Enum.AutomaticSize.Y,
+                BackgroundColor3 = T.Row}, page))
+            corner(f, 6)
+            new("UIPadding", {PaddingTop = UDim.new(0, 8), PaddingBottom = UDim.new(0, 8),
+                PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8)}, f)
+            new("UIListLayout", {Padding = UDim.new(0, 2), SortOrder = Enum.SortOrder.LayoutOrder}, f)
+            local t = label(f, o.Title or "", UDim2.new(1, 0, 0, 16), nil,
+                {Font = Enum.Font.GothamBold, LayoutOrder = 1})
+            local body = label(f, o.Content or "", UDim2.new(1, 0, 0, 0), nil,
+                {TextColor3 = T.Dim, TextWrapped = true, RichText = true, TextYAlignment = Enum.TextYAlignment.Top,
+                 TextTruncate = Enum.TextTruncate.None, AutomaticSize = Enum.AutomaticSize.Y, LayoutOrder = 2})
+            local obj = {}
+            function obj:Set(title, content)
+                if title then t.Text = title end
+                if content then body.Text = content end
+            end
+            return obj
+        end
+
+        function tab:Button(o)
+            local b = add(button(page, o.Name))
+            b.Activated:Connect(function()
+                b.BackgroundColor3 = T.Accent
+                tween(b, 0.35, {BackgroundColor3 = T.Row})
+                if o.Callback then task.spawn(o.Callback) end
+            end)
+        end
+
+        function tab:Toggle(o)
+            local flag = o.Flag or (name .. "|" .. o.Name)
+            local f = row()
+            label(f, o.Name, UDim2.new(1, -56, 1, 0), UDim2.fromOffset(8, 0))
+            local b = new("TextButton", {Size = UDim2.fromOffset(40, 20), Position = UDim2.new(1, -46, 0, 4),
+                BackgroundColor3 = T.Bg, Text = "OFF", TextColor3 = T.Text, Font = Enum.Font.GothamBold,
+                TextSize = 11, AutoButtonColor = false}, f)
+            corner(b, 10)
+            local state = o.Default or false
+            local set = bind(flag, state, function(v)
+                state = v
+                b.Text = v and "ON" or "OFF"
+                tween(b, 0.2, {BackgroundColor3 = v and T.Accent or T.Bg})
+            end, o.Callback)
+            b.Activated:Connect(function() set(not state) end)
+            return {Set = function(_, v) set(v) end, Get = function() return state end}
+        end
+
+        function tab:Slider(o)
+            local flag = o.Flag or (name .. "|" .. o.Name)
+            local min, max, inc = o.Min or 0, o.Max or 100, o.Increment or 1
+            local f = row(40)
+            local l = label(f, o.Name, UDim2.new(1, -16, 0, 22), UDim2.fromOffset(8, 0))
+            local bar = new("TextButton", {Size = UDim2.new(1, -16, 0, 8), Position = UDim2.fromOffset(8, 26),
+                BackgroundColor3 = T.Bg, Text = "", AutoButtonColor = false}, f)
+            corner(bar, 4)
+            local fill = new("Frame", {BackgroundColor3 = T.Accent}, bar)
+            corner(fill, 4)
+            local current = o.Default or min
+            local set = bind(flag, current, function(v)
+                current = v
+                l.Text = o.Name .. ": " .. tostring(math.floor(v * 1000 + 0.5) / 1000)
+                tween(fill, 0.12, {Size = UDim2.fromScale(math.clamp((v - min) / (max - min), 0, 1), 1)})
+            end, o.Callback)
+            local active
+            local function move(x)
+                local a = math.clamp((x - bar.AbsolutePosition.X) / bar.AbsoluteSize.X, 0, 1)
+                local v = math.clamp(min + math.floor((max - min) * a / inc + 0.5) * inc, min, max)
+                if v ~= current then set(v) end
+            end
+            bar.InputBegan:Connect(function(i)
+                if isPress(i) then
+                    active = i
+                    page.ScrollingEnabled = false
+                    move(i.Position.X)
+                end
+            end)
+            UIS.InputChanged:Connect(function(i)
+                if active and (i == active or i.UserInputType == Enum.UserInputType.MouseMovement) then move(i.Position.X) end
+            end)
+            UIS.InputEnded:Connect(function(i)
+                if active and (i == active or i.UserInputType == Enum.UserInputType.MouseButton1) then
+                    active = nil
+                    page.ScrollingEnabled = true
+                end
+            end)
+            return {Set = function(_, v) set(v) end, Get = function() return current end}
+        end
+
+        function tab:Dropdown(o)
+            local flag = o.Flag or (name .. "|" .. o.Name)
+            local head = add(button(page, o.Name))
+            local opts = add(scrollList(page, {Size = UDim2.new(1, -4, 0, 110), Visible = false,
+                BackgroundTransparency = 0.3, BackgroundColor3 = T.Bg}))
+            corner(opts, 6)
+            local function toggleList(v)
+                if v then
+                    opts.Size = UDim2.new(1, -4, 0, 0)
+                    opts.Visible = true
+                    tween(opts, 0.25, {Size = UDim2.new(1, -4, 0, 110)}, Enum.EasingStyle.Quint)
+                else
+                    tween(opts, 0.15, {Size = UDim2.new(1, -4, 0, 0)}, Quad, Enum.EasingDirection.In)
+                    task.delay(0.16, function() opts.Visible = false end)
+                end
+            end
+            local set = bind(flag, o.Default, function(v) head.Text = o.Name .. ": " .. tostring(v) end, o.Callback)
+            local dd = {}
+            function dd:SetList(items)
+                for _, c in ipairs(opts:GetChildren()) do
+                    if c:IsA("TextButton") then c:Destroy() end
+                end
+                for i, item in ipairs(items) do
+                    local b = button(opts, tostring(item), 22)
+                    b.LayoutOrder = i
+                    b.Activated:Connect(function()
+                        toggleList(false)
+                        set(item)
+                    end)
+                end
+            end
+            function dd:Set(v) set(v) end
+            function dd:Get() return win.Flags[flag] end
+            dd:SetList(o.Options or {})
+            head.Activated:Connect(function() toggleList(not opts.Visible) end)
+            return dd
+        end
+
+        function tab:Textbox(o)
+            local flag = o.Flag or (name .. "|" .. o.Name)
+            local f = row()
+            label(f, o.Name, UDim2.new(0.6, -8, 1, 0), UDim2.fromOffset(8, 0))
+            local box = new("TextBox", {Size = UDim2.new(0.4, -8, 0, 20), Position = UDim2.new(0.6, 0, 0, 4),
+                BackgroundColor3 = T.Bg, Text = o.Default or "", PlaceholderText = o.Placeholder or "",
+                TextColor3 = T.Text, TextSize = 12, Font = Enum.Font.Gotham, ClearTextOnFocus = false}, f)
+            corner(box, 4)
+            local set = bind(flag, o.Default, function(v) box.Text = tostring(v) end, o.Callback)
+            box.Focused:Connect(function() tween(box, 0.15, {BackgroundColor3 = T.Row:Lerp(T.Accent, 0.25)}) end)
+            box.FocusLost:Connect(function()
+                tween(box, 0.2, {BackgroundColor3 = T.Bg})
+                set(box.Text)
+            end)
+            return {Set = function(_, v) set(v) end, Get = function() return box.Text end}
+        end
+
+        function tab:Keybind(o)
+            local flag = o.Flag or (name .. "|" .. o.Name)
+            local key = o.Default or Enum.KeyCode.F
+            local f = row()
+            label(f, o.Name, UDim2.new(1, -90, 1, 0), UDim2.fromOffset(8, 0))
+            local b = button(f, key.Name, 20)
+            b.Size, b.Position = UDim2.fromOffset(70, 20), UDim2.new(1, -76, 0, 4)
+            win.Flags[flag] = key.Name
+            local listening = false
+            b.Activated:Connect(function() listening = true b.Text = "..." end)
+            UIS.InputBegan:Connect(function(i, gp)
+                if listening and i.UserInputType == Enum.UserInputType.Keyboard then
+                    listening = false
+                    key = i.KeyCode
+                    b.Text = key.Name
+                    win.Flags[flag] = key.Name
+                    save()
+                elseif not listening and not gp and i.KeyCode == key then
+                    if o.Callback then task.spawn(o.Callback) end
+                end
+            end)
+            setters[flag] = function(name2)
+                local ok, kc = pcall(function() return Enum.KeyCode[name2] end)
+                if ok and kc then key = kc b.Text = kc.Name win.Flags[flag] = kc.Name end
+            end
+        end
+
+        return tab
+    end
+
+    return win
+end
+
+-- ==================== ACCOUNT WINDOW (Kaitun: man hinh ngang, khong tab) ====================
+function Lib:AccountWindow(opt)
+    opt = opt or {}
+    local win, listeners, stats = {IsOpen = false}, {}, {}
+    local W, H = 480, 260 -- man hinh ngang
+    if opt.Size and opt.Size.X >= opt.Size.Y then W, H = opt.Size.X, opt.Size.Y end
+    local gui = screen(opt.GuiName or "RoxyzAccount", 999)
+    gui.Enabled = false
+    win.Gui = gui
+    local main = new("Frame", {Size = UDim2.fromOffset(W, H), AnchorPoint = Vector2.new(0.5, 0.5),
+        Position = UDim2.fromScale(0.5, 0.5), BackgroundColor3 = T.Bg}, gui)
+    corner(main, 18)
+    stroke(main)
+    local sc = fit(main, W, H, opt.Scale or 0.9)
+    local base = sc.Scale
+    local mainGlow = glow(main)
+    background(main, 0.6)
+    petals(main, 12)
+
+    -- ===== hieu ung xuat hien lan luot cho cac the =====
+    local items = {}
+    local function register(targets)
+        local it = {targets = targets}
+        table.insert(items, it)
+        return it
+    end
+    local function play(it, d)
+        for _, t in ipairs(it.targets) do t[1][t[2]] = 1 end
+        task.delay(d, function()
+            for _, t in ipairs(it.targets) do tween(t[1], 0.35, {[t[2]] = t[3]}) end
+        end)
+    end
+    local function playAll()
+        for i, it in ipairs(items) do play(it, math.min(i, 14) * 0.035) end
+    end
+
+    -- header
+    local lg = logo(main, 26, UDim2.fromOffset(12, 5))
+    loop(lg, 1.8, {Position = UDim2.fromOffset(12, 2)})
+    local title = (opt.Name or "ROXYZ HUB") .. (opt.Subtitle and ("  |  " .. opt.Subtitle) or "")
+    local header = label(main, title, UDim2.new(1, -90, 0, 36), UDim2.fromOffset(46, 0),
+        {Font = Enum.Font.GothamBlack, TextSize = 16, Active = true})
+    drag(header, main)
+
+    -- bat / tat co animation
+    local seq = 0
+    local function setOpen(v)
+        seq += 1
+        local my = seq
+        win.IsOpen = v
+        if v then
+            gui.Enabled = true
+            sc.Scale = base * 0.8
+            tween(sc, 0.5, {Scale = base}, Back)
+            playAll()
+        else
+            tween(sc, 0.18, {Scale = base * 0.85}, Quad, Enum.EasingDirection.In)
+            task.delay(0.19, function() if seq == my then gui.Enabled = false end end)
+        end
+        for _, fn in ipairs(listeners) do task.spawn(fn, v) end
+    end
+    function win:Toggle(v)
+        if v == nil then v = not win.IsOpen end
+        setOpen(v)
+    end
+    function win:OnToggle(fn) table.insert(listeners, fn) end
+    local closeBtn = new("TextButton", {Size = UDim2.fromOffset(26, 26), Position = UDim2.new(1, -34, 0, 5),
+        BackgroundColor3 = T.Row, Text = "X", TextColor3 = T.Text, Font = Enum.Font.GothamBold, TextSize = 12,
+        AutoButtonColor = false}, main)
+    corner(closeBtn, 13)
+    hover(closeBtn, T.Row)
+    closeBtn.Activated:Connect(function() setOpen(false) end)
+
+    -- hao quang chop mau khi co su kien
+    function win:Flash(color)
+        mainGlow.ImageColor3 = color or T.Gold
+        mainGlow.ImageTransparency = 0.05
+        tween(mainGlow, 1.3, {ImageTransparency = 0.5, ImageColor3 = T.Accent})
+    end
+    -- no hoa / sao bay toa ra tu giua cua so
+    function win:Burst(n)
+        for _ = 1, n or 26 do
+            local w = math.random(6, 12)
+            local gold = math.random() < 0.4
+            local p = new("Frame", {AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
+                Size = UDim2.fromOffset(w, gold and w or math.floor(w * 0.7)), Rotation = math.random(0, 360),
+                BackgroundColor3 = gold and T.Gold or T.Accent, BackgroundTransparency = 0.1, ZIndex = 6}, main)
+            corner(p, gold and 2 or 99)
+            local ang, dist = math.random() * math.pi * 2, 90 + math.random() * 170
+            local tw = tween(p, 0.9 + math.random() * 0.7, {
+                Position = UDim2.new(0.5, math.cos(ang) * dist * 1.4, 0.5, math.sin(ang) * dist),
+                Rotation = p.Rotation + math.random(-360, 360), BackgroundTransparency = 1})
+            tw.Completed:Connect(function() p:Destroy() end)
+        end
+    end
+    -- thong bao + hieu ung cung luc: kind = info|success|warn|error|level
+    local FLASH = {info = T.Accent, success = T.Green, warn = T.Gold, error = T.Red, level = T.Gold}
+    function win:Event(kind, text, time)
+        Lib:Notify({Content = text, Type = kind, Time = time or 3})
+        win:Flash(FLASH[kind] or T.Accent)
+        win:Log(text, FLASH[kind])
+        if kind == "level" or kind == "success" then win:Burst(kind == "level" and 34 or 16) end
+    end
+    -- the trang thai o header (cham nhap nhay + chu)
+    local pill = new("Frame", {Size = UDim2.fromOffset(92, 18), Position = UDim2.new(1, -166, 0, 9),
+        BackgroundColor3 = T.Row, BackgroundTransparency = 0.2}, main)
+    corner(pill, 9)
+    local dot = new("Frame", {Size = UDim2.fromOffset(8, 8), Position = UDim2.fromOffset(8, 5),
+        BackgroundColor3 = T.Green}, pill)
+    corner(dot, 4)
+    loop(dot, 0.9, {BackgroundTransparency = 0.75})
+    local pillText = label(pill, "Running", UDim2.new(1, -22, 1, 0), UDim2.fromOffset(21, 0),
+        {TextSize = 10, Font = Enum.Font.GothamBold})
+    function win:SetState(text, color)
+        pillText.Text = tostring(text)
+        tween(dot, 0.3, {BackgroundColor3 = color or T.Green})
+        pill.Size = UDim2.fromOffset(100, 22) -- nay nhe khi doi trang thai
+        tween(pill, 0.4, {Size = UDim2.fromOffset(92, 18)}, Back)
+    end
+
+    -- nhan vat o goc duoi ben phai (nam duoi cac the)
+    local modelImg
+    if Lib.Assets.Model and Lib.Assets.Model ~= "" then
+        modelImg = image(Lib.Assets.Model, {Size = UDim2.fromOffset(150, 205), AnchorPoint = Vector2.new(1, 1),
+            Position = UDim2.new(1, -4, 1, -2), ScaleType = Enum.ScaleType.Fit, ImageTransparency = 0.2}, main, 0)
+        loop(modelImg, 2.4, {Position = UDim2.new(1, -4, 1, -8)})
+    end
+
+    -- ===== cot trai: profile =====
+    local pf = new("Frame", {Size = UDim2.new(0, 150, 1, -50), Position = UDim2.fromOffset(10, 42),
+        BackgroundColor3 = T.Row, BackgroundTransparency = 0.18}, main)
+    corner(pf, 14)
+    new("UIStroke", {Color = T.Accent, Thickness = 1.5, Transparency = 0.5,
+        ApplyStrokeMode = Enum.ApplyStrokeMode.Border}, pf)
+    local av = new("ImageLabel", {AnchorPoint = Vector2.new(0.5, 0), Size = UDim2.fromOffset(72, 72),
+        Position = UDim2.new(0.5, 0, 0, 14), BackgroundColor3 = T.Bg,
+        Image = string.format("rbxthumb://type=AvatarHeadShot&id=%d&w=150&h=150", LP.UserId)}, pf)
+    corner(av, 36)
+    local ring = new("UIStroke", {Color = T.Accent, Thickness = 3,
+        ApplyStrokeMode = Enum.ApplyStrokeMode.Border}, av)
+    loop(ring, 1.3, {Thickness = 5, Transparency = 0.45}) -- vong avatar tho
+    local center = Enum.TextXAlignment.Center
+    local dn = label(pf, LP.DisplayName, UDim2.new(1, -12, 0, 22), UDim2.fromOffset(6, 94),
+        {Font = Enum.Font.GothamBlack, TextSize = 16, TextXAlignment = center})
+    local un = label(pf, "@" .. LP.Name, UDim2.new(1, -12, 0, 16), UDim2.fromOffset(6, 116),
+        {TextColor3 = T.Dim, TextSize = 12, TextXAlignment = center})
+    local idl = label(pf, "ID: " .. LP.UserId, UDim2.new(1, -12, 0, 14), UDim2.fromOffset(6, 132),
+        {TextColor3 = T.Dim, TextSize = 10, TextXAlignment = center})
+    new("Frame", {AnchorPoint = Vector2.new(0.5, 0), Size = UDim2.new(0.6, 0, 0, 2),
+        Position = UDim2.new(0.5, 0, 0, 156), BackgroundColor3 = T.Accent, BackgroundTransparency = 0.5}, pf)
+    local tag = label(pf, opt.Tagline or "Ganbare!", UDim2.new(1, -12, 0, 18), UDim2.fromOffset(6, 164),
+        {TextColor3 = T.Accent, Font = Enum.Font.GothamBold, TextSize = 13, TextXAlignment = center})
+    loop(tag, 1.1, {TextTransparency = 0.45})
+    win.Profile = {Avatar = av, DisplayName = dn, Username = un, Id = idl}
+    function win:SetTagline(t) tag.Text = tostring(t) end
+
+    -- ===== cot phai: the thong so (2 cot) =====
+    local list = scrollList(main, {Size = UDim2.new(1, -180, 1, -50), Position = UDim2.fromOffset(170, 42),
+        ScrollBarImageColor3 = T.Accent})
+    local layout = list:FindFirstChildOfClass("UIListLayout")
+    layout.Padding = UDim.new(0, 6)
+    local order, curRow, rowCount = 0, nil, 0
+    local function add(o) order = order + 1 o.LayoutOrder = order return o end
+    local function newRow()
+        curRow = add(new("Frame", {Size = UDim2.new(1, -6, 0, 48), BackgroundTransparency = 1}, list))
+        new("UIListLayout", {FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 6),
+            SortOrder = Enum.SortOrder.LayoutOrder}, curRow)
+        rowCount = 0
+    end
+    local function reg(targets)
+        local it = register(targets)
+        if win.IsOpen then play(it, 0) end
+    end
+
+    function win:Section(text)
+        curRow = nil
+        local l = add(label(list, string.upper(tostring(text)), UDim2.new(1, -6, 0, 20), nil,
+            {TextColor3 = T.Accent, Font = Enum.Font.GothamBold, TextSize = 12}))
+        reg({{l, "TextTransparency", 0}})
+    end
+
+    function win:Stat(name, value, wide)
+        if stats[name] then stats[name]:Set(value) return stats[name] end
+        if wide or not curRow or rowCount >= 2 then newRow() end
+        rowCount = rowCount + 1
+        local f = new("Frame", {Size = wide and UDim2.fromScale(1, 1) or UDim2.new(0.5, -3, 1, 0),
+            BackgroundColor3 = T.Row, BackgroundTransparency = 0.2, LayoutOrder = rowCount}, curRow)
+        corner(f, 12)
+        local bar = new("Frame", {AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 0, 0.5, 0),
+            Size = UDim2.fromOffset(4, 22), BackgroundColor3 = T.Accent}, f)
+        corner(bar, 2)
+        local nl = label(f, name, UDim2.new(1, -20, 0, 16), UDim2.fromOffset(14, 5), {TextColor3 = T.Dim, TextSize = 11})
+        local v = label(f, tostring(value == nil and "..." or value), UDim2.new(1, -20, 0, 22), UDim2.fromOffset(14, 21),
+            {Font = Enum.Font.GothamBold, TextSize = 15, RichText = true})
+        if wide then rowCount = 2 end
+        reg({{f, "BackgroundTransparency", 0.2}, {bar, "BackgroundTransparency", 0},
+            {nl, "TextTransparency", 0}, {v, "TextTransparency", 0}})
+        local obj, last = {Label = v}, 0
+        function obj:Set(x)
+            local txt = tostring(x)
+            if v.Text == txt then return end
+            v.Text = txt
+            if os.clock() - last > 0.4 then -- gia tri doi: chu phong len + chop mau
+                last = os.clock()
+                v.TextSize = 19
+                v.TextColor3 = T.Accent
+                tween(v, 0.45, {TextSize = 15, TextColor3 = T.Text})
+            end
+        end
+        stats[name] = obj
+        return obj
+    end
+    function win:Set(name, value) win:Stat(name, value) end
+    for _, n in ipairs(opt.Stats or {}) do win:Stat(n) end
+
+    -- thanh tien trinh: local b = win:Bar("HP", 1, color)   b:Set(0.5, "50/100", color)
+    function win:Bar(name, frac, color)
+        if stats[name] then stats[name]:Set(frac) return stats[name] end
+        newRow()
+        rowCount = 2
+        local f = new("Frame", {Size = UDim2.fromScale(1, 1), BackgroundColor3 = T.Row,
+            BackgroundTransparency = 0.2}, curRow)
+        corner(f, 12)
+        local nl = label(f, name, UDim2.new(1, -80, 0, 16), UDim2.fromOffset(14, 5), {TextColor3 = T.Dim, TextSize = 11})
+        local pct = label(f, "0%", UDim2.fromOffset(56, 16), UDim2.new(1, -66, 0, 5),
+            {TextColor3 = color or T.Accent, Font = Enum.Font.GothamBold, TextSize = 11,
+             TextXAlignment = Enum.TextXAlignment.Right})
+        local track = new("Frame", {Size = UDim2.new(1, -28, 0, 8), Position = UDim2.fromOffset(14, 30),
+            BackgroundColor3 = T.Bg}, f)
+        corner(track, 4)
+        local fill = new("Frame", {Size = UDim2.fromScale(0, 1), BackgroundColor3 = color or T.Accent,
+            ClipsDescendants = true}, track)
+        corner(fill, 4)
+        local shine = new("Frame", {Size = UDim2.fromScale(0.4, 1), Position = UDim2.fromScale(-0.5, 0),
+            BackgroundColor3 = Color3.new(1, 1, 1), BackgroundTransparency = 0.72}, fill)
+        TweenService:Create(shine, TweenInfo.new(1.5, Enum.EasingStyle.Linear, Enum.EasingDirection.Out, -1),
+            {Position = UDim2.fromScale(1.1, 0)}):Play()
+        reg({{f, "BackgroundTransparency", 0.2}, {nl, "TextTransparency", 0}, {pct, "TextTransparency", 0},
+            {track, "BackgroundTransparency", 0}})
+        local obj = {}
+        function obj:Set(x, text, c)
+            x = math.clamp(tonumber(x) or 0, 0, 1)
+            tween(fill, 0.45, {Size = UDim2.fromScale(x, 1)}, Enum.EasingStyle.Quint)
+            pct.Text = text or (math.floor(x * 100 + 0.5) .. "%")
+            if c then
+                tween(fill, 0.3, {BackgroundColor3 = c})
+                tween(pct, 0.3, {TextColor3 = c})
+            end
+        end
+        obj:Set(frac or 0)
+        stats[name] = obj
+        return obj
+    end
+
+    -- nut bam (2 nut / hang): local b = win:Button("Pause", function() end)   b:SetText("Resume")
+    local btnRow, btnCount
+    function win:Button(name, cb)
+        if not btnRow or curRow ~= btnRow or btnCount >= 2 then
+            curRow = add(new("Frame", {Size = UDim2.new(1, -6, 0, 34), BackgroundTransparency = 1}, list))
+            new("UIListLayout", {FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 6),
+                SortOrder = Enum.SortOrder.LayoutOrder}, curRow)
+            btnRow, btnCount = curRow, 0
+        end
+        btnCount += 1
+        rowCount = 2
+        local b = new("TextButton", {Size = UDim2.new(0.5, -3, 1, 0), BackgroundColor3 = T.Row,
+            BackgroundTransparency = 0.1, Text = name, TextColor3 = T.Text, Font = Enum.Font.GothamBold,
+            TextSize = 12, AutoButtonColor = false, LayoutOrder = btnCount}, curRow)
+        corner(b, 10)
+        new("UIStroke", {Color = T.Accent, Thickness = 1.2, Transparency = 0.4,
+            ApplyStrokeMode = Enum.ApplyStrokeMode.Border}, b)
+        hover(b, T.Row)
+        b.Activated:Connect(function()
+            b.BackgroundColor3 = T.Accent
+            tween(b, 0.4, {BackgroundColor3 = T.Row})
+            if cb then task.spawn(cb) end
+        end)
+        reg({{b, "BackgroundTransparency", 0.1}, {b, "TextTransparency", 0}})
+        local obj = {}
+        function obj:SetText(t) b.Text = tostring(t) end
+        return obj
+    end
+
+    -- nhat ky hoat dong: win:LogBox(5) roi win:Log("text", color)
+    local logLabels, logLines = {}, {}
+    function win:LogBox(n)
+        n = n or 5
+        curRow = nil
+        local f = add(new("Frame", {Size = UDim2.new(1, -6, 0, n * 15 + 12), BackgroundColor3 = T.Row,
+            BackgroundTransparency = 0.2}, list))
+        corner(f, 12)
+        for i = 1, n do
+            logLabels[i] = label(f, "", UDim2.new(1, -20, 0, 15), UDim2.fromOffset(10, 6 + (i - 1) * 15),
+                {TextSize = 10, RichText = true, TextColor3 = T.Dim})
+        end
+        reg({{f, "BackgroundTransparency", 0.2}})
+    end
+    function win:Log(text, color)
+        if #logLabels == 0 then return end
+        table.insert(logLines, string.format("<font color='#8E80C8'>%s</font>  <font color='#%s'>%s</font>",
+            os.date("%H:%M:%S"), (color or T.Text):ToHex(), tostring(text)))
+        while #logLines > #logLabels do table.remove(logLines, 1) end
+        for i, l in ipairs(logLabels) do l.Text = logLines[i] or "" end
+        local newest = logLabels[math.min(#logLines, #logLabels)] -- dong moi hien dan
+        newest.TextTransparency = 1
+        tween(newest, 0.4, {TextTransparency = 0})
+    end
+
+    -- thu nho cua so con moi thanh tieu de
+    local minimized = false
+    local minBtn = new("TextButton", {Size = UDim2.fromOffset(26, 26), Position = UDim2.new(1, -64, 0, 5),
+        BackgroundColor3 = T.Row, Text = "-", TextColor3 = T.Text, Font = Enum.Font.GothamBold, TextSize = 14,
+        AutoButtonColor = false}, main)
+    corner(minBtn, 13)
+    hover(minBtn, T.Row)
+    function win:Minimize(v)
+        if v == nil then v = not minimized end
+        minimized = v
+        pf.Visible, list.Visible = not v, not v
+        if modelImg then modelImg.Visible = not v end
+        tween(main, 0.3, {Size = UDim2.fromOffset(W, v and 38 or H)}, Back)
+        minBtn.Text = v and "+" or "-"
+        if not v then playAll() end
+    end
+    minBtn.Activated:Connect(function() win:Minimize() end)
+
+    -- nut logo (keo duoc) + phim tat
+    local btnGui = screen("RoxyzButton", 998)
+    local open, bsc = floatButton(btnGui, 44, 22)
+    local bl = logo(open, 34, UDim2.fromOffset(5, 5))
+    loop(bl, 1.5, {Rotation = 8})
+    drag(open, open)
+    local pressAt
+    open.InputBegan:Connect(function(i) if isPress(i) then pressAt = open.AbsolutePosition end end)
+    open.Activated:Connect(function()
+        if not pressAt or (open.AbsolutePosition - pressAt).Magnitude < 6 then
+            bsc.Scale = 0.8
+            tween(bsc, 0.35, {Scale = 1}, Back)
+            win:Toggle()
+        end
+    end)
+    local toggleKey = opt.ToggleKey or Enum.KeyCode.RightControl
+    local keyConn = UIS.InputBegan:Connect(function(i, gp)
+        if not gp and i.KeyCode == toggleKey then win:Toggle() end
+    end)
+    function win:Destroy()
+        keyConn:Disconnect()
+        gui:Destroy()
+        btnGui:Destroy()
+    end
+    return win
+end
+
+-- ==================== LEGACY (API cu: win:Tab(n), t:Toggle(n, def, cb), OrionLib) ====================
+function Lib.Legacy(win, opt)
+    opt = opt or {}
+    local legacy = {}
+    function legacy:Set(flag, v) win:Set(flag, v) end
+    function legacy:Tab(name)
+        local tab = win:Tab(name)
+        local t = {}
+        function t:Label(s)
+            local l = tab:Label(s)
+            return {NewLabel = function(_, x) l:Set(x) end}
+        end
+        function t:Line() end
+        function t:Section(s) tab:Section(s) end
+        function t:Button(n, cb) tab:Button({Name = n, Callback = cb}) end
+        function t:Toggle(n, def, cb)
+            tab:Toggle({Name = n, Default = def, Callback = cb, Flag = name .. "|T|" .. n})
+        end
+        function t:Slider(n, min, max, def, cb)
+            tab:Slider({Name = n, Min = min, Max = max, Default = def, Callback = cb, Flag = name .. "|S|" .. n})
+        end
+        function t:Dropdown(n, list, cb, default)
+            return tab:Dropdown({Name = n, Options = list, Default = default, Callback = cb, Flag = name .. "|D|" .. n})
+        end
+        function t:Textbox(n, default, cb)
+            tab:Textbox({Name = n, Default = default, Callback = cb, Flag = name .. "|X|" .. n})
+        end
+        return t
+    end
+    local orion = {
+        Menu = win.Gui,
+        MakeNotification = function(_, o) Lib:Notify({Content = o.Content, Time = o.Time}) end,
+        Init = function()
+            win:LoadConfig()
+            for _, flag in ipairs(opt.AutoOn or {}) do win:Set(flag, true) end
+        end,
+        Destroy = function() win:Destroy() end,
+    }
+    return legacy, orion
+end
+
+return Lib
