@@ -49,8 +49,8 @@ local function new(class, props, parent)
 	return o
 end
 local function corner(o, r) return new("UICorner", { CornerRadius = UDim.new(0, r or 8) }, o) end
-local function stroke(o)
-	return new("UIStroke", { Color = T.Accent, Thickness = 1.2, Transparency = 0.35,
+local function stroke(o, color, thickness)
+	return new("UIStroke", { Color = color or T.Accent, Thickness = thickness or 1.2, Transparency = 0.35,
 		ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, o)
 end
 local function label(parent, str, size, pos, extra)
@@ -95,7 +95,8 @@ local function drag(handle, target)
 	handle.Destroying:Connect(function() c1:Disconnect() c2:Disconnect() end)
 end
 local function fit(obj, w, h, max)
-	local v = workspace.CurrentCamera.ViewportSize
+	local cam = workspace.CurrentCamera
+	local v = cam and cam.ViewportSize or Vector2.new(1280, 720)
 	new("UIScale", { Scale = math.min(max or 1, v.X / (w + 30), v.Y / (h + 60)) }, obj)
 end
 
@@ -194,36 +195,59 @@ function Lib:Notify(o)
 end
 
 -- ==================== CARD (shared by Loader + StatusCard) ====================
+local PINK = Color3.fromRGB(255, 120, 180)
 local function buildCard(gui, opt)
-	local cardH = opt.Model and 250 or 120 -- co model: the cao hon, model nam ben trong o day the
+	local accent = opt.Accent or PINK
+	local hasLore = opt.Lore ~= nil
+	local cardH = 120 + (hasLore and 56 or 0) + (opt.Model and 135 or 0)
 	local card = new("Frame", { Size = UDim2.fromOffset(300, cardH), AnchorPoint = opt.Anchor or Vector2.new(0, 0),
 		Position = opt.Position or UDim2.fromOffset(10, 64), BackgroundColor3 = T.Bg, Active = true,
 		ClipsDescendants = true }, gui)
 	fit(card, 300, cardH)
-	corner(card, 12)
-	stroke(card)
-	background(card, 0.55)
-	if opt.Model then
-		local ms = opt.ModelSize or Vector2.new(280, 128)
-		image(Lib.Assets.Model, { Size = UDim2.fromOffset(ms.X, ms.Y), AnchorPoint = Vector2.new(0.5, 1),
-			Position = UDim2.new(0.5, 0, 1, -8), ScaleType = Enum.ScaleType.Fit }, card, 10)
-	end
+	corner(card, 14)
+	stroke(card, accent, 2.2).Transparency = 0
+	background(card, 0.4)
+	-- lop toi phu len anh nen de chu de doc
+	new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(12, 8, 14),
+		BackgroundTransparency = 0.45, ZIndex = 0 }, card)
+
 	logo(card, 44, UDim2.fromOffset(12, 12))
-	label(card, opt.Title or "ROXYZ HUB", UDim2.new(1, -76, 0, 24), UDim2.fromOffset(66, 12),
-		{ Font = Enum.Font.GothamBlack, TextSize = 20 })
-	local sub = label(card, opt.Sub or "", UDim2.new(1, -76, 0, 14), UDim2.fromOffset(66, 38),
-		{ TextColor3 = T.Dim, TextSize = 11 })
-	local status = label(card, "...", UDim2.new(1, -90, 0, 16), UDim2.fromOffset(12, 66), { TextSize = 11 })
-	local right = label(card, "", UDim2.fromOffset(70, 16), UDim2.new(1, -82, 0, 66),
-		{ TextColor3 = T.Accent, Font = Enum.Font.GothamBlack, TextSize = 12,
+	label(card, opt.Title or "ROXYZ HUB", UDim2.new(1, -76, 0, 24), UDim2.fromOffset(66, 10),
+		{ Font = Enum.Font.GothamBlack, TextSize = 20, TextColor3 = Color3.fromRGB(255, 235, 245) })
+	local sub = label(card, opt.Sub or "", UDim2.new(1, -76, 0, 14), UDim2.fromOffset(66, 36),
+		{ TextColor3 = accent, TextSize = 11, Font = Enum.Font.GothamBold })
+	local status = label(card, "...", UDim2.new(1, -90, 0, 16), UDim2.fromOffset(12, 64),
+		{ TextSize = 12, Font = Enum.Font.GothamBold })
+	local right = label(card, "", UDim2.fromOffset(70, 16), UDim2.new(1, -82, 0, 64),
+		{ TextColor3 = accent, Font = Enum.Font.GothamBlack, TextSize = 12,
 		  TextXAlignment = Enum.TextXAlignment.Right })
-	local track = new("Frame", { Size = UDim2.new(1, -24, 0, 6), Position = UDim2.fromOffset(12, 88),
-		BackgroundColor3 = T.Row }, card)
+	local track = new("Frame", { Size = UDim2.new(1, -24, 0, 6), Position = UDim2.fromOffset(12, 86),
+		BackgroundColor3 = Color3.fromRGB(40, 28, 38) }, card)
 	corner(track, 3)
-	local fill = new("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = T.Accent }, track)
+	local fill = new("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = accent }, track)
 	corner(fill, 3)
-	local info = label(card, opt.Info or "", UDim2.new(1, -24, 0, 14), UDim2.fromOffset(12, 100),
-		{ TextColor3 = T.Dim, TextSize = 10 })
+	local info = label(card, opt.Info or "", UDim2.new(1, -24, 0, 14), UDim2.fromOffset(12, 98),
+		{ TextColor3 = Color3.fromRGB(215, 190, 205), TextSize = 10 })
+
+	-- lore: doan gioi thieu ngan, tu xuong dong
+	local lore
+	if hasLore then
+		local box = new("Frame", { Size = UDim2.new(1, -24, 0, 46), Position = UDim2.fromOffset(12, 120),
+			BackgroundColor3 = Color3.fromRGB(30, 16, 26), BackgroundTransparency = 0.25 }, card)
+		corner(box, 8)
+		stroke(box, accent, 1).Transparency = 0.5
+		lore = label(box, tostring(opt.Lore), UDim2.new(1, -14, 1, -8), UDim2.fromOffset(7, 4),
+			{ TextWrapped = true, TextTruncate = Enum.TextTruncate.AtEnd, TextSize = 10,
+			  Font = Enum.Font.GothamMedium, TextColor3 = Color3.fromRGB(245, 215, 230),
+			  TextYAlignment = Enum.TextYAlignment.Center })
+	end
+
+	-- model nam ben trong the, o duoi cung
+	if opt.Model then
+		local ms = opt.ModelSize or Vector2.new(280, 125)
+		image(Lib.Assets.Model, { Size = UDim2.fromOffset(ms.X, ms.Y), AnchorPoint = Vector2.new(0.5, 1),
+			Position = UDim2.new(0.5, 0, 1, -6), ScaleType = Enum.ScaleType.Fit }, card, 10)
+	end
 	if opt.Drag ~= false then drag(card, card) end
 
 	local c = { Frame = card, Gui = gui }
@@ -231,6 +255,7 @@ local function buildCard(gui, opt)
 	function c:SetStatus(s, color) status.Text = tostring(s) status.TextColor3 = color or T.Text end
 	function c:SetRight(s) right.Text = tostring(s) end
 	function c:SetInfo(s) info.Text = tostring(s) end
+	function c:SetLore(s) if lore then lore.Text = tostring(s) end end
 	function c:SetProgress(p)
 		TweenService:Create(fill, TweenInfo.new(0.3), { Size = UDim2.fromScale(math.clamp(p, 0, 1), 1) }):Play()
 	end
@@ -275,7 +300,8 @@ function Lib:StatusCard(opt)
 	opt = opt or {}
 	local gui = screen(opt.GuiName or "RoxyzStatus", 997)
 	return buildCard(gui, { Title = opt.Title, Sub = opt.Sub or "Status", Position = opt.Position,
-		Anchor = opt.Anchor, Info = opt.Info, Drag = opt.Drag, Model = opt.Model ~= false, ModelSize = opt.ModelSize })
+		Anchor = opt.Anchor, Info = opt.Info, Drag = opt.Drag, Model = opt.Model ~= false, ModelSize = opt.ModelSize,
+		Lore = opt.Lore, Accent = opt.Accent })
 end
 
 -- ==================== shared: toggle button + hotkey ====================
