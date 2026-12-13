@@ -8,7 +8,8 @@
 	Moi trong v2:
 		UI:Notify({Title, Text, Duration, Type = "Info|Success|Warn|Error"})
 		UI:SetImage(imageLabel, "rbxassetid://..." | "https://...png")
-		AccountWindow opts: Name, Subtitle, Size, Logo, Banner, Petals
+		AccountWindow opts: Name, Subtitle, Size, Logo, Banner, Model, Background, Petals
+		UI.Assets.Logo / .Model / .Background = link anh (mac dinh da co san)
 		win:Tab(name) -> page. Page / win deu co:
 			:Section(text)           :Label(text)             :Stat(name, text, wide)
 			:Button(text, cb, {Style = "Primary" | "Soft"})
@@ -69,6 +70,12 @@ local function createRoxyzUILib()
 		Warn = Color3.fromRGB(255, 200, 100),
 	}
 	UI.Theme = Theme
+	-- Anh mac dinh (doi truoc khi tao UI, hoac truyen Logo/Banner/Model trong opts; "" = tat)
+	UI.Assets = {
+		Logo = "https://i.ibb.co/zHXsbhkM/1000028857.png",
+		Model = "https://i.ibb.co/2YsnsxNc/1000028855.png",
+		Background = "https://4kwallpapers.com/images/walls/thumbs_2t/19156.jpg",
+	}
 	local isMobile = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
 
 	-- ================= FONT =================
@@ -336,10 +343,17 @@ local function createRoxyzUILib()
 							makefolder("RoxyzHubKaitun")
 						end
 					end)
-					local path = "RoxyzHubKaitun/img_" .. h .. ".png"
-					if not (isfile and isfile(path)) then
+					local ext = (src:match("%.(%w+)[^%.]*$") or "png"):lower()
+					if ext ~= "jpg" and ext ~= "jpeg" then
+						ext = "png"
+					end
+					local path = "RoxyzHubKaitun/img_" .. h .. "." .. ext
+					local function isImg(d)
+						return type(d) == "string" and #d > 100 and (d:sub(1, 4) == "\137PNG" or d:sub(1, 2) == "\255\216")
+					end
+					if not (isfile and isfile(path) and isImg(readfile(path))) then
 						local res = req({ Url = src, Method = "GET" })
-						assert(res and res.Body and #res.Body > 0, "tai anh loi")
+						assert(res and isImg(res.Body), "tai anh loi")
 						writefile(path, res.Body)
 					end
 					return getAsset(path)
@@ -385,6 +399,38 @@ local function createRoxyzUILib()
 			}),
 		})
 		return holder
+	end
+
+	-- anh nen + nhan vat (model)
+	local function bgImage(parent, transparency)
+		local img = new("ImageLabel", {
+			Name = "Background",
+			Size = UDim2.fromScale(1, 1),
+			BackgroundTransparency = 1,
+			Image = "",
+			ImageTransparency = transparency or 0.75,
+			ScaleType = Enum.ScaleType.Crop,
+			ZIndex = 0,
+			Parent = parent,
+		})
+		UI:SetImage(img, UI.Assets.Background)
+		return img
+	end
+	local function modelImage(parent, w, h, transparency)
+		local img = new("ImageLabel", {
+			Name = "Model",
+			AnchorPoint = Vector2.new(1, 1),
+			Position = UDim2.new(1, -2, 1, 2),
+			Size = UDim2.fromOffset(w, h),
+			BackgroundTransparency = 1,
+			Image = "",
+			ImageTransparency = transparency or 0.2,
+			ScaleType = Enum.ScaleType.Fit,
+			ZIndex = 1,
+			Parent = parent,
+		})
+		UI:SetImage(img, UI.Assets.Model)
+		return img
 	end
 
 	-- ================= NOTIFY =================
@@ -479,6 +525,9 @@ local function createRoxyzUILib()
 	-- ================= LOADER =================
 	function UI:Loader(opts)
 		opts = opts or {}
+		if opts.Logo == nil then
+			opts.Logo = UI.Assets.Logo
+		end
 		local gui = makeScreenGui("RoxyzLoading", 1000, true)
 		local dim = new("Frame", {
 			Size = UDim2.fromScale(1, 1),
@@ -508,6 +557,9 @@ local function createRoxyzUILib()
 		spinStroke(cardStroke, 6)
 
 		local closed = false
+		if opts.Background ~= false then
+			bgImage(card, 0.7)
+		end
 		local fx = new("Frame", {
 			Size = UDim2.fromScale(1, 1),
 			BackgroundTransparency = 1,
@@ -518,6 +570,9 @@ local function createRoxyzUILib()
 			return not closed
 		end, isMobile and 6 or 10)
 
+		if opts.Model ~= false then
+			modelImage(card, 130, 170, 0.1)
+		end
 		new("Frame", {
 			Size = UDim2.new(1, 0, 0, 4),
 			BackgroundColor3 = Color3.new(1, 1, 1),
@@ -713,6 +768,12 @@ local function createRoxyzUILib()
 	-- ================= CUA SO KAITUN =================
 	function UI:AccountWindow(opts)
 		opts = opts or {}
+		if opts.Logo == nil then
+			opts.Logo = UI.Assets.Logo
+		end
+		if opts.Banner == nil then
+			opts.Banner = UI.Assets.Background
+		end
 		local size = opts.Size or Vector2.new(340, 500)
 		local width, maxHeight = size.X, size.Y
 		local baseScale = isMobile and 0.85 or 1
@@ -751,6 +812,9 @@ local function createRoxyzUILib()
 		mainStroke.Parent = main
 		spinStroke(mainStroke, 8)
 
+		if opts.Background ~= false then
+			bgImage(main, 0.72)
+		end
 		-- lop hieu ung (canh hoa) nam duoi noi dung
 		local fx = new("Frame", {
 			Name = "FX",
@@ -763,6 +827,10 @@ local function createRoxyzUILib()
 		startPetals(fx, function()
 			return isOpen and petalsOn
 		end, isMobile and 7 or 12)
+
+		if opts.Model ~= false then
+			modelImage(main, math.floor(width * 0.55), math.floor(width * 0.7), 0.25)
+		end
 
 		-- body (cac trang)
 		local bodyHolder = new("Frame", {
@@ -947,6 +1015,7 @@ local function createRoxyzUILib()
 				return new("Frame", {
 					Size = UDim2.new(1, 0, 0, height),
 					BackgroundColor3 = Theme.Row,
+					BackgroundTransparency = 0.18,
 					BorderSizePixel = 0,
 					LayoutOrder = nextOrder(),
 					Parent = scroller,
