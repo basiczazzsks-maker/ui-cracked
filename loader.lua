@@ -103,7 +103,7 @@ end
 -- ============================================================
 --  ASSET: Roblox id / external folder / link
 -- ============================================================
-Library.AssetFolder = "AutoFarmUI/assets"
+Library.AssetFolder = "RoxyzHub/assets"
 Library.Icons = {}            -- Library.Icons["home"] = 123456  or "home.png" or a link
 Library.TintTabIcons = true   -- tab icons change color with state (turn off if you use multi-color icons)
 
