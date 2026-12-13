@@ -69,11 +69,20 @@ local function stroke(o)
     local st = new("UIStroke", {Color = Color3.new(1, 1, 1), Thickness = 2, Transparency = 0.15,
         ApplyStrokeMode = Enum.ApplyStrokeMode.Border}, o)
     local g = new("UIGradient", {Color = ColorSequence.new({
-        ColorSequenceKeypoint.new(0, T.Accent), ColorSequenceKeypoint.new(0.35, T.Accent3),
-        ColorSequenceKeypoint.new(0.7, T.Accent2), ColorSequenceKeypoint.new(1, T.Accent)})}, st)
+        ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 105, 170)),
+        ColorSequenceKeypoint.new(0.35, Color3.fromRGB(255, 190, 220)),
+        ColorSequenceKeypoint.new(0.7, Color3.fromRGB(255, 125, 185)),
+        ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 105, 170))})}, st)
     TweenService:Create(g, TweenInfo.new(7, Enum.EasingStyle.Linear, Enum.EasingDirection.In, -1),
         {Rotation = 360}):Play()
     return st
+end
+-- hao quang hong (glow) quanh khung
+local function glow(o, transparency)
+    return new("ImageLabel", {Name = "Glow", AnchorPoint = Vector2.new(0.5, 0.5),
+        Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.new(1, 46, 1, 46), BackgroundTransparency = 1,
+        Image = "rbxassetid://1316045217", ImageColor3 = T.Accent, ImageTransparency = transparency or 0.5,
+        ScaleType = Enum.ScaleType.Slice, SliceCenter = Rect.new(10, 10, 118, 118), ZIndex = 0}, o)
 end
 local function label(parent, str, size, pos, extra)
     local props = {Text = str, Size = size, Position = pos or UDim2.new(), BackgroundTransparency = 1,
@@ -263,6 +272,7 @@ local function buildCard(gui, opt)
     fit(card, 300, 120)
     corner(card, 16)
     stroke(card)
+    glow(card)
     background(card, 0.55)
     petals(card, 8)
     -- anh model dung o day duoi cung ben phai cua the (nam trong gui, chu o tren de doc duoc)
@@ -380,6 +390,7 @@ function Lib:CreateWindow(opt)
     corner(main, 16)
     stroke(main)
     fit(main, size.X, size.Y)
+    glow(main)
     background(main, 0.72)
     petals(main, 12)
     logo(main, 24, UDim2.fromOffset(10, 5))
@@ -653,28 +664,31 @@ function Lib:CreateWindow(opt)
     return win
 end
 
--- ==================== ACCOUNT WINDOW (khong tab, chi thong tin tai khoan - dung cho Kaitun) ====================
--- local acc = Lib:AccountWindow({Name = "ROXYZ HUB", Subtitle = "Kaitun", Stats = {"Level", "Beli"}})
--- acc:Set("Level", 123)      acc:Stat("Them dong", "gia tri")      acc:Section("Tieu de")
+-- ==================== ACCOUNT WINDOW (Kaitun: man hinh ngang, khong tab) ====================
+-- local acc = Lib:AccountWindow({Name = "ROXYZ HUB", Subtitle = "Kaitun", Stats = {"Level", "Beli"}, Tagline = "Ganbare!"})
+-- acc:Section("Account")   acc:Stat("Level", 1)   acc:Set("Level", 2)   acc:Stat("Task", "...", true) -- true = chiem ca hang
 function Lib:AccountWindow(opt)
     opt = opt or {}
     local win, listeners, stats = {}, {}, {}
-    local W = (opt.Size and opt.Size.X) or 320
-    local MAXH = (opt.Size and opt.Size.Y) or 420
+    local W, H = 480, 260 -- man hinh ngang
+    if opt.Size and opt.Size.X >= opt.Size.Y then W, H = opt.Size.X, opt.Size.Y end
     local gui = screen(opt.GuiName or "RoxyzAccount", 999)
     gui.Enabled = false
     win.Gui = gui
-    local main = new("Frame", {Size = UDim2.fromOffset(W, 200), AnchorPoint = Vector2.new(0.5, 0.5), Rotation = 0,
+    local main = new("Frame", {Size = UDim2.fromOffset(W, H), AnchorPoint = Vector2.new(0.5, 0.5),
         Position = UDim2.fromScale(0.5, 0.5), BackgroundColor3 = T.Bg}, gui)
-    corner(main, 16)
+    corner(main, 18)
     stroke(main)
-    fit(main, W, MAXH, opt.Scale or 0.85) -- Scale: thu nho toan bo menu (mac dinh 0.85)
-    background(main, 0.72)
+    fit(main, W, H, opt.Scale or 0.9)
+    glow(main)
+    background(main, 0.6)
     petals(main, 12)
-    logo(main, 24, UDim2.fromOffset(10, 5))
+
+    -- header
+    logo(main, 26, UDim2.fromOffset(12, 5))
     local title = (opt.Name or "ROXYZ HUB") .. (opt.Subtitle and ("  |  " .. opt.Subtitle) or "")
-    local header = label(main, title, UDim2.new(1, -84, 0, 34), UDim2.fromOffset(42, 0),
-        {Font = Enum.Font.GothamBlack, TextSize = 13, Active = true})
+    local header = label(main, title, UDim2.new(1, -90, 0, 36), UDim2.fromOffset(46, 0),
+        {Font = Enum.Font.GothamBlack, TextSize = 16, Active = true})
     drag(header, main)
 
     local function setOpen(v)
@@ -686,47 +700,75 @@ function Lib:AccountWindow(opt)
         setOpen(v)
     end
     function win:OnToggle(fn) table.insert(listeners, fn) end
-    local closeBtn = new("TextButton", {Size = UDim2.fromOffset(22, 22), Position = UDim2.new(1, -28, 0, 6),
-        BackgroundColor3 = T.Row, Text = "X", TextColor3 = T.Text, Font = Enum.Font.GothamBold, TextSize = 11}, main)
-    corner(closeBtn, 6)
+    local closeBtn = new("TextButton", {Size = UDim2.fromOffset(26, 26), Position = UDim2.new(1, -34, 0, 5),
+        BackgroundColor3 = T.Row, Text = "X", TextColor3 = T.Text, Font = Enum.Font.GothamBold, TextSize = 12}, main)
+    corner(closeBtn, 13)
     closeBtn.Activated:Connect(function() setOpen(false) end)
 
-    -- thong tin tai khoan Roblox (gon)
-    local pf = new("Frame", {Size = UDim2.new(1, -16, 0, 60), Position = UDim2.fromOffset(8, 38),
-        BackgroundColor3 = T.Row, BackgroundTransparency = 0.15}, main)
-    corner(pf, 10)
-    local av = new("ImageLabel", {Size = UDim2.fromOffset(44, 44), Position = UDim2.fromOffset(8, 8),
-        BackgroundColor3 = T.Bg, Image = string.format("rbxthumb://type=AvatarHeadShot&id=%d&w=150&h=150", LP.UserId)}, pf)
-    corner(av, 22)
-    label(pf, LP.DisplayName, UDim2.new(1, -68, 0, 18), UDim2.fromOffset(60, 8),
-        {Font = Enum.Font.GothamBlack, TextSize = 14})
-    label(pf, "@" .. LP.Name, UDim2.new(1, -68, 0, 12), UDim2.fromOffset(60, 27), {TextColor3 = T.Dim, TextSize = 10})
-    label(pf, "ID: " .. LP.UserId, UDim2.new(1, -68, 0, 12), UDim2.fromOffset(60, 40), {TextColor3 = T.Dim, TextSize = 9})
+    -- nhan vat o goc duoi ben phai (nam duoi cac the)
+    if Lib.Assets.Model and Lib.Assets.Model ~= "" then
+        image(Lib.Assets.Model, {Size = UDim2.fromOffset(150, 205), AnchorPoint = Vector2.new(1, 1),
+            Position = UDim2.new(1, -4, 1, -2), ScaleType = Enum.ScaleType.Fit, ImageTransparency = 0.2}, main, 0)
+    end
 
-    -- danh sach thong so: menu tu co gian theo so dong, khong con thanh cuon
-    local list = scrollList(main, {Size = UDim2.new(1, -16, 1, -114), Position = UDim2.fromOffset(8, 106)})
+    -- ===== cot trai: profile =====
+    local pf = new("Frame", {Size = UDim2.new(0, 150, 1, -50), Position = UDim2.fromOffset(10, 42),
+        BackgroundColor3 = T.Row, BackgroundTransparency = 0.18}, main)
+    corner(pf, 14)
+    new("UIStroke", {Color = T.Accent, Thickness = 1.5, Transparency = 0.5,
+        ApplyStrokeMode = Enum.ApplyStrokeMode.Border}, pf)
+    local av = new("ImageLabel", {AnchorPoint = Vector2.new(0.5, 0), Size = UDim2.fromOffset(72, 72),
+        Position = UDim2.new(0.5, 0, 0, 14), BackgroundColor3 = T.Bg,
+        Image = string.format("rbxthumb://type=AvatarHeadShot&id=%d&w=150&h=150", LP.UserId)}, pf)
+    corner(av, 36)
+    new("UIStroke", {Color = T.Accent, Thickness = 3, ApplyStrokeMode = Enum.ApplyStrokeMode.Border}, av)
+    local center = Enum.TextXAlignment.Center
+    local dn = label(pf, LP.DisplayName, UDim2.new(1, -12, 0, 22), UDim2.fromOffset(6, 94),
+        {Font = Enum.Font.GothamBlack, TextSize = 16, TextXAlignment = center})
+    local un = label(pf, "@" .. LP.Name, UDim2.new(1, -12, 0, 16), UDim2.fromOffset(6, 116),
+        {TextColor3 = T.Dim, TextSize = 12, TextXAlignment = center})
+    local idl = label(pf, "ID: " .. LP.UserId, UDim2.new(1, -12, 0, 14), UDim2.fromOffset(6, 132),
+        {TextColor3 = T.Dim, TextSize = 10, TextXAlignment = center})
+    new("Frame", {AnchorPoint = Vector2.new(0.5, 0), Size = UDim2.new(0.6, 0, 0, 2),
+        Position = UDim2.new(0.5, 0, 0, 156), BackgroundColor3 = T.Accent, BackgroundTransparency = 0.5}, pf)
+    local tag = label(pf, opt.Tagline or "Ganbare!", UDim2.new(1, -12, 0, 18), UDim2.fromOffset(6, 164),
+        {TextColor3 = T.Accent, Font = Enum.Font.GothamBold, TextSize = 13, TextXAlignment = center})
+    win.Profile = {Avatar = av, DisplayName = dn, Username = un, Id = idl}
+    function win:SetTagline(t) tag.Text = tostring(t) end
+
+    -- ===== cot phai: the thong so (2 cot) =====
+    local list = scrollList(main, {Size = UDim2.new(1, -180, 1, -50), Position = UDim2.fromOffset(170, 42),
+        ScrollBarImageColor3 = T.Accent})
     local layout = list:FindFirstChildOfClass("UIListLayout")
-    layout.Padding = UDim.new(0, 3)
-    local function resize()
-        main.Size = UDim2.fromOffset(W, math.min(MAXH, 106 + layout.AbsoluteContentSize.Y + 8))
+    layout.Padding = UDim.new(0, 6)
+    local order, curRow, rowCount = 0, nil, 0
+    local function add(o) order = order + 1 o.LayoutOrder = order return o end
+    local function newRow()
+        curRow = add(new("Frame", {Size = UDim2.new(1, -6, 0, 48), BackgroundTransparency = 1}, list))
+        new("UIListLayout", {FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 6),
+            SortOrder = Enum.SortOrder.LayoutOrder}, curRow)
+        rowCount = 0
     end
-    layout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(resize)
-    resize()
-
-    local order = 0
-    local function add(obj) order = order + 1 obj.LayoutOrder = order return obj end
     function win:Section(text)
-        add(label(list, text, UDim2.new(1, -4, 0, 18), nil, {TextColor3 = T.Accent, Font = Enum.Font.GothamBold}))
+        curRow = nil
+        add(label(list, string.upper(tostring(text)), UDim2.new(1, -6, 0, 20), nil,
+            {TextColor3 = T.Accent, Font = Enum.Font.GothamBold, TextSize = 12}))
     end
-    function win:Stat(name, value)
+    function win:Stat(name, value, wide)
         if stats[name] then stats[name]:Set(value) return stats[name] end
-        local f = add(new("Frame", {Size = UDim2.new(1, -4, 0, 22), BackgroundColor3 = T.Row,
-            BackgroundTransparency = 0.15}, list))
-        corner(f, 6)
-        label(f, name, UDim2.new(0.5, -8, 1, 0), UDim2.fromOffset(8, 0), {TextColor3 = T.Dim, TextSize = 11})
-        local v = label(f, tostring(value == nil and "..." or value), UDim2.new(0.5, -8, 1, 0),
-            UDim2.new(0.5, 0, 0, 0), {Font = Enum.Font.GothamBold, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Right})
-        local obj = {}
+        if wide or not curRow or rowCount >= 2 then newRow() end
+        rowCount = rowCount + 1
+        local f = new("Frame", {Size = wide and UDim2.fromScale(1, 1) or UDim2.new(0.5, -3, 1, 0),
+            BackgroundColor3 = T.Row, BackgroundTransparency = 0.2, LayoutOrder = rowCount}, curRow)
+        corner(f, 12)
+        local bar = new("Frame", {AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 0, 0.5, 0),
+            Size = UDim2.fromOffset(4, 22), BackgroundColor3 = T.Accent}, f)
+        corner(bar, 2)
+        label(f, name, UDim2.new(1, -20, 0, 16), UDim2.fromOffset(14, 5), {TextColor3 = T.Dim, TextSize = 11})
+        local v = label(f, tostring(value == nil and "..." or value), UDim2.new(1, -20, 0, 22), UDim2.fromOffset(14, 21),
+            {Font = Enum.Font.GothamBold, TextSize = 15, RichText = true})
+        if wide then rowCount = 2 end
+        local obj = {Label = v}
         function obj:Set(x) v.Text = tostring(x) end
         stats[name] = obj
         return obj
@@ -736,11 +778,11 @@ function Lib:AccountWindow(opt)
 
     -- nut logo (keo duoc) + phim tat
     local btnGui = screen("RoxyzButton", 998)
-    local open = new("TextButton", {Size = UDim2.fromOffset(40, 40), Position = UDim2.new(0, 10, 0.35, 0),
+    local open = new("TextButton", {Size = UDim2.fromOffset(44, 44), Position = UDim2.new(0, 10, 0.35, 0),
         BackgroundColor3 = T.Bg, Text = "", Active = true}, btnGui)
-    corner(open, 10)
+    corner(open, 22)
     stroke(open)
-    logo(open, 32, UDim2.fromOffset(4, 4))
+    logo(open, 34, UDim2.fromOffset(5, 5))
     drag(open, open)
     local pressAt
     open.InputBegan:Connect(function(i) if isPress(i) then pressAt = open.AbsolutePosition end end)
