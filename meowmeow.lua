@@ -327,7 +327,10 @@ CarUtility.Build = function(Model: Model, Info: { [string]: any })
     local ok, Part = pcall(function()
         return InsertService:CreateMeshPartAsync(Info.Mesh, Enum.CollisionFidelity.Box, Enum.RenderFidelity.Performance)
     end)
-    if not ok then return end
+    if not ok or not Part then
+        warn("[Roxyz] CreateMeshPartAsync failed for " .. Info.Name .. ": " .. tostring(Part))
+        return
+    end
 
     Part.Name = Info.Name
     Part.Size = Info.Size
@@ -338,6 +341,70 @@ CarUtility.Build = function(Model: Model, Info: { [string]: any })
     if string.sub(Info.Name, 1, 4) ~= "Logo" then return end
 
     CarUtility.AddBadge(Model, Info)
+end
+
+CarUtility.Block = function(Model: Model, Name: string, Size: Vector3, Position: Vector3, Color: Color3, Material: Enum.Material?, Transparency: number?, AngleZ: number?)
+    local Part = Instance.new("Part")
+
+    Part.Name = Name
+    Part.Anchored = true
+    Part.CanCollide = false
+    Part.CastShadow = false
+    Part.Size = Size
+    Part.Color = Color
+    Part.Material = Material or Enum.Material.SmoothPlastic
+    Part.Transparency = Transparency or 0
+    Part.CFrame = CFrame.new(Position) * CFrame.Angles(0, 0, math.rad(AngleZ or 0))
+    Part.Parent = Model
+
+    return Part
+end
+
+CarUtility.BuildFallback = function()
+    local Model = Instance.new("Model")
+    local Block = CarUtility.Block
+    local Paint = RoxyzSettings.Accent
+    local Dark = Color3.fromRGB(12, 14, 20)
+    local Glass = Color3.fromRGB(20, 28, 45)
+    local Neon = Enum.Material.Neon
+    local GlassMat = Enum.Material.Glass
+
+    Model.Name = "SuperCar"
+
+    Block(Model, "Chassis", Vector3.new(4.8, 0.3, 1.9), Vector3.new(0, 0.3, 0), Dark)
+    Block(Model, "Body", Vector3.new(4.6, 0.42, 2.0), Vector3.new(0, 0.62, 0), Paint)
+    Block(Model, "Hood", Vector3.new(1.8, 0.12, 1.9), Vector3.new(-1.5, 0.9, 0), Paint, nil, nil, 9)
+    Block(Model, "Deck", Vector3.new(1.4, 0.12, 1.9), Vector3.new(1.65, 0.92, 0), Paint, nil, nil, -7)
+    Block(Model, "Cabin", Vector3.new(1.5, 0.38, 1.55), Vector3.new(0.2, 1.06, 0), Glass, GlassMat, 0.2)
+    Block(Model, "Windshield", Vector3.new(0.85, 0.05, 1.5), Vector3.new(-0.68, 1.06, 0), Glass, GlassMat, 0.15, 30)
+    Block(Model, "RearWindow", Vector3.new(0.85, 0.05, 1.5), Vector3.new(1.08, 1.06, 0), Glass, GlassMat, 0.15, -30)
+    Block(Model, "Roof", Vector3.new(1.0, 0.06, 1.45), Vector3.new(0.2, 1.27, 0), Paint)
+
+    for _, x in ipairs({ -1.5, 1.5 }) do
+        for _, z in ipairs({ -1.0, 1.0 }) do
+            local Tire = Block(Model, "Tire", Vector3.new(0.5, 0.9, 0.9), Vector3.new(x, 0.45, z), Dark)
+            Tire.Shape = Enum.PartType.Cylinder
+            Tire.CFrame = CFrame.new(x, 0.45, z) * CFrame.Angles(0, math.rad(90), 0)
+
+            local Rim = Block(Model, "Rim", Vector3.new(0.54, 0.5, 0.5), Vector3.new(x, 0.45, z), Color3.fromRGB(200, 210, 225), Enum.Material.Metal)
+            Rim.Shape = Enum.PartType.Cylinder
+            Rim.CFrame = Tire.CFrame
+        end
+    end
+
+    for _, z in ipairs({ -0.65, 0.65 }) do
+        Block(Model, "Headlight", Vector3.new(0.08, 0.12, 0.45), Vector3.new(-2.31, 0.68, z), Color3.new(1, 1, 1), Neon)
+    end
+
+    Block(Model, "Taillight", Vector3.new(0.08, 0.1, 1.5), Vector3.new(2.31, 0.72, 0), RoxyzSettings.Bright, Neon)
+    Block(Model, "Underglow", Vector3.new(4.2, 0.03, 1.7), Vector3.new(0, 0.17, 0), RoxyzSettings.Bright, Neon, 0.45)
+    Block(Model, "Spoiler", Vector3.new(0.5, 0.05, 1.8), Vector3.new(2.1, 1.22, 0), Dark)
+
+    for _, z in ipairs({ -0.6, 0.6 }) do
+        Block(Model, "Strut", Vector3.new(0.08, 0.3, 0.08), Vector3.new(2.1, 1.05, z), Dark)
+    end
+
+    return Model
 end
 
 CarUtility.Load = function(Window: { [string]: any })
@@ -356,7 +423,14 @@ CarUtility.Load = function(Window: { [string]: any })
         task.wait(0.1)
     end
 
-    if #Model:GetChildren() == 0 then return end
+    local loaded = #Model:GetChildren()
+    print(("[Roxyz] car meshes loaded: %d/%d"):format(loaded, #RoxyzSettings.CarParts))
+
+    if loaded == 0 then
+        warn("[Roxyz] no mesh could be loaded, using the built-in supercar")
+        Model:Destroy()
+        Model = CarUtility.BuildFallback()
+    end
 
     Model.Parent = Window.Viewport
 
@@ -371,6 +445,9 @@ CarUtility.Load = function(Window: { [string]: any })
         Up = cf.YVector,
         Side = front:Cross(cf.YVector) * RoxyzSettings.SideSign * RoxyzSettings.FrontSign,
     }
+
+    Window.Settled = nil
+    print(("[Roxyz] car box size=%s center=%s front=%s up=%s"):format(tostring(size), tostring(cf.Position), tostring(Window.Car.Front), tostring(Window.Car.Up)))
 end
 
 CameraUtility.Copy = function(Pose: { [string]: number })
@@ -435,6 +512,18 @@ CameraUtility.Step = function(Window: { [string]: any }, dt: number)
     Window.Camera.FieldOfView = Pose.Fov
     Window.Camera.CFrame = CFrame.lookAt(target + dir * Pose.Distance * Car.Length, target, up)
     Window.Viewport.Position = UDim2.fromOffset(Pose.Shift, 0)
+
+    if not Window.DebugShown then
+        Window.DebugShown = true
+        print(("[Roxyz] viewport visible=%s imgTrans=%s ambient=%s absSize=%s parts=%d"):format(
+            tostring(Window.Viewport.Visible),
+            tostring(Window.Viewport.ImageTransparency),
+            tostring(Window.Viewport.Ambient),
+            tostring(Window.Viewport.AbsoluteSize),
+            #Car.Model:GetChildren()
+        ))
+        print(("[Roxyz] camera cframe=%s dist=%.2f"):format(tostring(Window.Camera.CFrame.Position), (Window.Camera.CFrame.Position - Car.Center).Magnitude))
+    end
 end
 
 PageUtility.GetSlot = function(Name: string)
@@ -2484,6 +2573,7 @@ IntroUtility.Finish = function(Window: { [string]: any })
     InstanceUtility.Tween(Window.Ghost, 1.2, { TextTransparency = 0.74 })
     InstanceUtility.Tween(Window.GlowImage, 1.2, { ImageTransparency = 0.35 })
     InstanceUtility.Tween(Window.Topo, 1.2, { ImageTransparency = 0.8 })
+    InstanceUtility.Tween(Window.Viewport, 1.2, { Ambient = Color3.new(1, 1, 1) })
 end
 
 IntroUtility.Play = function(Window: { [string]: any })
